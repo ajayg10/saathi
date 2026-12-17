@@ -189,6 +189,67 @@ export interface ProfileCardSummary {
   preferred_times: string[];
 }
 
+export type IncidentState =
+  | "CREATED"
+  | "CONTACTING_PRIMARY"
+  | "CONTACTING_SECONDARY"
+  | "ACKNOWLEDGED"
+  | "RESOLVED"
+  | "CANCELLED"
+  | "FAILED_REQUIRING_MANUAL_REVIEW";
+
+export interface ContactAttemptRecord {
+  attempt_number: number;
+  contact_id: string;
+  contact_name: string;
+  contact_phone: string;
+  priority: number;
+  designation: string;
+  voice_provider: string;
+  voice_call_id?: string | null;
+  call_status: string;
+  messaging_channel: string;
+  messaging_message_id?: string | null;
+  messaging_delivered: boolean;
+  error?: string | null;
+  attempted_at: string;
+}
+
+export interface IncidentTimelineEvent {
+  event_id: number;
+  timestamp: string;
+  state: IncidentState;
+  action: string;
+  detail: string;
+}
+
+export interface EmergencyIncident {
+  incident_id: string;
+  profile_id: string;
+  owner_id: string;
+  profile_name: string;
+  trigger_type: string;
+  severity: "HIGH" | "CRITICAL";
+  reason: string;
+  state: IncidentState;
+  source_session_id?: string | null;
+  current_contact_index: number;
+  total_approved_contacts: number;
+  escalation_timeout_seconds: number;
+  contact_attempts: ContactAttemptRecord[];
+  timeline: IncidentTimelineEvent[];
+  acknowledged_by?: string | null;
+  acknowledged_at?: string | null;
+  acknowledgement_note?: string | null;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
+  resolution_note?: string | null;
+  cancelled_at?: string | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DashboardSummary {
   metrics: {
     people_monitored: number;
@@ -198,6 +259,7 @@ export interface DashboardSummary {
   recent_activity: ActivityItem[];
   upcoming_checkins: UpcomingCheckinItem[];
   recent_checkins: CheckinSession[];
+  active_incidents: EmergencyIncident[];
   profile_cards: ProfileCardSummary[];
 }
 
@@ -539,6 +601,64 @@ export function simulateProfileConversation(
   return apiRequest(
     `/api/v1/profiles/${profileId}/checkins/simulate-conversation`,
     { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export function triggerManualSos(
+  token: string,
+  profileId: string,
+  reason = "Explicit SOS triggered by caregiver"
+): Promise<EmergencyIncident> {
+  return apiRequest(
+    `/api/v1/profiles/${profileId}/incidents/sos`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+    token
+  );
+}
+
+export function escalateIncident(
+  token: string,
+  incidentId: string
+): Promise<EmergencyIncident> {
+  return apiRequest(
+    `/api/v1/incidents/${incidentId}/escalate`,
+    { method: "POST" },
+    token
+  );
+}
+
+export function acknowledgeIncident(
+  token: string,
+  incidentId: string,
+  note?: string
+): Promise<EmergencyIncident> {
+  return apiRequest(
+    `/api/v1/incidents/${incidentId}/acknowledge`,
+    { method: "POST", body: JSON.stringify({ note }) },
+    token
+  );
+}
+
+export function resolveIncident(
+  token: string,
+  incidentId: string,
+  resolutionNote = "Caregiver confirmed elder is safe."
+): Promise<EmergencyIncident> {
+  return apiRequest(
+    `/api/v1/incidents/${incidentId}/resolve`,
+    { method: "POST", body: JSON.stringify({ resolution_note: resolutionNote }) },
+    token
+  );
+}
+
+export function cancelIncident(
+  token: string,
+  incidentId: string
+): Promise<EmergencyIncident> {
+  return apiRequest(
+    `/api/v1/incidents/${incidentId}/cancel`,
+    { method: "POST" },
     token
   );
 }

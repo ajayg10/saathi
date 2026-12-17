@@ -665,19 +665,36 @@ def get_dashboard_summary(
     recent_checkins: List[CheckinSessionResponse] = [
         _item_to_session(s) for s in sessions_raw
     ]
-    emergency_count = sum(
-        1 for s in recent_checkins if s.outcome == CheckinOutcome.EMERGENCY
+
+    # Fetch emergency incidents for the caller
+    from app.schemas.incident import IncidentState
+    from app.services.incident_service import _item_to_incident
+
+    incidents_raw, _ = query_paginated(
+        table,
+        limit=10,
+        IndexName="GSI1",
+        KeyConditionExpression=Key("GSI1PK").eq(f"OWNER#{user.sub}")
+        & Key("GSI1SK").begins_with("INCIDENT#"),
+        ScanIndexForward=False,
     )
+    all_incidents = [_item_to_incident(inc) for inc in incidents_raw]
+    active_incidents = [
+        inc
+        for inc in all_incidents
+        if inc.state not in (IncidentState.RESOLVED, IncidentState.CANCELLED)
+    ]
 
     return DashboardSummaryResponse(
         metrics=DashboardMetrics(
             people_monitored=len(active_profiles),
             todays_checkins=len(upcoming_checkins),
-            active_emergency_incidents=emergency_count,
+            active_emergency_incidents=len(active_incidents),
         ),
         recent_activity=recent_activity,
         upcoming_checkins=upcoming_checkins,
         recent_checkins=recent_checkins,
+        active_incidents=active_incidents,
         profile_cards=profile_cards,
     )
 

@@ -39,6 +39,7 @@ import {
   sendMockVoiceCallback,
   simulateProfileConversation,
   startManualCheckin,
+  triggerManualSos,
   updateElderlyProfile,
   updateEmergencyContact,
   upsertCheckinSettings,
@@ -409,6 +410,24 @@ export default function ProfileDetailPage() {
     }
   };
 
+  const handleTriggerSos = async () => {
+    if (!token) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const inc = await triggerManualSos(
+        token,
+        profileId,
+        `Manual SOS triggered from ${profile?.name || "profile"} portal`
+      );
+      setNotice(
+        `Emergency SOS incident created (${inc.state}). View and acknowledge on the Dashboard.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to trigger SOS.");
+    }
+  };
+
   const handleStartSimConversation = async () => {
     if (!token) return;
     setSimLoading(true);
@@ -481,6 +500,13 @@ export default function ProfileDetailPage() {
                 </Badge>
                 <Button variant="outline" size="sm" onClick={handleToggleStatus}>
                   {profile.status === "active" ? "Deactivate" : "Reactivate"}
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-[#9E2A2B] text-white hover:bg-[#7F1D1D]"
+                  onClick={() => void handleTriggerSos()}
+                >
+                  Trigger SOS
                 </Button>
               </div>
             )}

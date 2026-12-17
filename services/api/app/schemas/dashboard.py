@@ -6,6 +6,7 @@ from typing import List, Optional
 from pydantic import BaseModel
 
 from app.schemas.checkin_session import CheckinSessionResponse
+from app.schemas.incident import IncidentResponse
 from app.schemas.profile import ElderlyProfileResponse, PreferredLanguage
 
 
@@ -59,4 +60,5 @@ class DashboardSummaryResponse(BaseModel):
     recent_activity: List[ActivityItem]
     upcoming_checkins: List[UpcomingCheckinItem]
     recent_checkins: List[CheckinSessionResponse] = []
+    active_incidents: List[IncidentResponse] = []
     profile_cards: List[ProfileCardSummary]

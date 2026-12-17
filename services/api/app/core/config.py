@@ -110,6 +110,30 @@ class Settings(BaseSettings):
         description="Never store raw call audio by default",
     )
 
+    # Phase 4: Emergency Incident & Family Notification
+    emergency_state_machine_arn: Optional[str] = Field(
+        default=None,
+        description="AWS Step Functions state machine ARN for emergency escalation",
+    )
+    emergency_dlq_url: Optional[str] = Field(
+        default=None,
+        description="SQS Dead-Letter Queue URL for failed emergency workflow events",
+    )
+    messaging_provider: str = Field(
+        default="mock",
+        description="Messaging provider: mock, whatsapp, or sms_email",
+    )
+    whatsapp_phone_number_id: Optional[str] = Field(default=None)
+    whatsapp_access_token: Optional[str] = Field(default=None)
+    escalation_timeout_seconds: int = Field(
+        default=120,
+        description="Default timeout waiting for contact acknowledgement before escalating",
+    )
+    escalate_on_no_response: bool = Field(
+        default=True,
+        description="Automatically trigger emergency escalation when check-in exhausts retries with NO_RESPONSE",
+    )
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | List[str]) -> List[str]:

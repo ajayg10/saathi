@@ -25,8 +25,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  acknowledgeIncident,
+  cancelIncident,
+  escalateIncident,
   fetchDashboardSummary,
   formatIST,
+  resolveIncident,
   seedDemoData,
   type CheckinOutcome,
   type DashboardSummary,
@@ -78,6 +82,23 @@ export default function DashboardPage() {
       setError(err instanceof Error ? err.message : "Failed to seed demo data.");
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleIncidentAction = async (
+    action: "ack" | "resolve" | "escalate" | "cancel",
+    incidentId: string
+  ) => {
+    if (!token) return;
+    setError(null);
+    try {
+      if (action === "ack") await acknowledgeIncident(token, incidentId);
+      else if (action === "resolve") await resolveIncident(token, incidentId);
+      else if (action === "escalate") await escalateIncident(token, incidentId);
+      else await cancelIncident(token, incidentId);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Incident action failed.");
     }
   };
 
@@ -187,11 +208,138 @@ export default function DashboardPage() {
                   {loading ? "—" : summary?.metrics.active_emergency_incidents ?? 0}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  All monitored elders currently clear
+                  {(summary?.metrics.active_emergency_incidents ?? 0) > 0
+                    ? "Immediate caregiver attention required"
+                    : "All monitored elders currently clear"}
                 </p>
               </CardContent>
             </Card>
           </div>
+
+          {/* Active Emergency Incidents */}
+          {summary && summary.active_incidents.length > 0 && (
+            <section aria-labelledby="incidents-heading" className="space-y-4">
+              <h2
+                id="incidents-heading"
+                className="text-xl font-bold text-[#8B2618]"
+              >
+                Active Emergency Incidents
+              </h2>
+              <div className="space-y-4">
+                {summary.active_incidents.map((inc) => (
+                  <Card
+                    key={inc.incident_id}
+                    className="border-[#E5B8B0] bg-[#FDF8F7]"
+                  >
+                    <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle>{inc.profile_name}</CardTitle>
+                          <Badge variant="warning">{inc.severity}</Badge>
+                          <Badge variant="navy">{inc.state}</Badge>
+                          <Badge variant="outline">{inc.trigger_type}</Badge>
+                        </div>
+                        <CardDescription>
+                          Reason: {inc.reason} · Triggered {formatIST(inc.created_at)}
+                        </CardDescription>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {inc.state !== "ACKNOWLEDGED" && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                void handleIncidentAction("ack", inc.incident_id)
+                              }
+                            >
+                              Acknowledge
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void handleIncidentAction(
+                                  "escalate",
+                                  inc.incident_id
+                                )
+                              }
+                            >
+                              Escalate Next
+                            </Button>
+                          </>
+                        )}
+                        {inc.state === "ACKNOWLEDGED" && (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              void handleIncidentAction(
+                                "resolve",
+                                inc.incident_id
+                              )
+                            }
+                          >
+                            Resolve
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            void handleIncidentAction("cancel", inc.incident_id)
+                          }
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="grid gap-4 md:grid-cols-2">
+                      <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs">
+                        <p className="font-bold text-[var(--foreground)]">
+                          Contact Attempts ({inc.contact_attempts.length})
+                        </p>
+                        {inc.contact_attempts.length === 0 ? (
+                          <p className="text-[var(--muted-foreground)]">
+                            No contact attempts recorded.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {inc.contact_attempts.map((att) => (
+                              <li key={att.attempt_number}>
+                                #{att.attempt_number} Priority {att.priority}:{" "}
+                                <strong>{att.contact_name}</strong> ({att.contact_phone}) —{" "}
+                                Call: {att.call_status} · Msg: {att.messaging_channel}{" "}
+                                {att.messaging_delivered ? "✓" : "✗"}
+                                {att.error ? ` (${att.error})` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs">
+                        <p className="font-bold text-[var(--foreground)]">
+                          Incident Timeline
+                        </p>
+                        <ul className="space-y-1.5">
+                          {inc.timeline.map((ev) => (
+                            <li key={ev.event_id}>
+                              <span className="font-semibold">{ev.state}</span>:{" "}
+                              {ev.detail}{" "}
+                              <span className="text-[var(--muted-foreground)]">
+                                ({formatIST(ev.timestamp)})
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Elderly Profile Cards */}
           <section aria-labelledby="profiles-heading" className="space-y-4">

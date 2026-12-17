@@ -546,6 +546,49 @@ def finalize_session_outcome(
         action="checkin_completed",
         description=f"Check-in for {item['profile_name']} recorded outcome: {outcome.value}",
     )
+
+    # Trigger Phase 4 emergency incident on deterministic EMERGENCY or configured NO_RESPONSE
+    from app.core.config import get_settings
+    from app.schemas.incident import IncidentSeverity, IncidentTriggerType
+    from app.services import incident_service
+
+    cfg = get_settings()
+    should_escalate = outcome == CheckinOutcome.EMERGENCY or (
+        outcome == CheckinOutcome.NO_RESPONSE and cfg.escalate_on_no_response
+    )
+    if should_escalate:
+        trigger = (
+            IncidentTriggerType.DETERMINISTIC_CHECKIN_EMERGENCY
+            if outcome == CheckinOutcome.EMERGENCY
+            else IncidentTriggerType.NO_RESPONSE_ESCALATION
+        )
+        reason = transcript_summary or (
+            "Emergency detected during check-in"
+            if outcome == CheckinOutcome.EMERGENCY
+            else "No response after configured check-in retry attempts"
+        )
+        try:
+            incident_service.create_and_start_incident(
+                table,
+                cfg,
+                profile_id=item["profile_id"],
+                trigger_type=trigger,
+                reason=reason,
+                idempotency_key=f"session:{session_id}",
+                severity=(
+                    IncidentSeverity.CRITICAL
+                    if outcome == CheckinOutcome.EMERGENCY
+                    else IncidentSeverity.HIGH
+                ),
+                source_session_id=session_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Auto-escalation skipped or failed for session %s: %s",
+                session_id,
+                exc,
+            )
+
     return _item_to_session(item)
 
 

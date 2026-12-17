@@ -129,6 +129,10 @@ Resources:
           BEDROCK_ENABLED: "true"
           STORE_RAW_AUDIO: "false"
           VOICE_BRIDGE_WS_URL: !Sub "ws://${VoiceBridgeAlb.DNSName}/ws/exotel"
+          EMERGENCY_STATE_MACHINE_ARN: !Ref SaathiEmergencyStateMachine
+          EMERGENCY_DLQ_URL: !Ref EmergencyWorkflowDlq
+          MESSAGING_PROVIDER: mock
+          ESCALATE_ON_NO_RESPONSE: "true"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SaathiCoreTable
@@ -159,6 +163,12 @@ Resources:
                 - bedrock:InvokeModel
                 - bedrock:InvokeModelWithResponseStream
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - sqs:SendMessage
+              Resource:
+                - !GetAtt EmergencyWorkflowDlq.Arn
+                - !GetAtt NotificationDlq.Arn
       Events:
         HealthCheck:
           Type: HttpApi
@@ -634,6 +644,105 @@ Resources:
           ContainerPort: 8080
           TargetGroupArn: !Ref VoiceBridgeTargetGroup
 
+  # ---------------------------------------------------------------------------
+  # Phase 4: Emergency Escalation Step Functions & SQS Dead-Letter Queues
+  # ---------------------------------------------------------------------------
+  EmergencyWorkflowDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "saathi-${Environment}-emergency-dlq"
+      MessageRetentionPeriod: 1209600
+
+  NotificationDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "saathi-${Environment}-notification-dlq"
+      MessageRetentionPeriod: 1209600
+
+  EmergencyStateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/saathi-${Environment}-emergency"
+      RetentionInDays: 30
+
+  SaathiEmergencyContactFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-emergency-contact"
+      CodeUri: ../services/api/
+      Handler: app.handlers.emergency_workflow.contact_and_wait_handler
+      Description: Contacts priority emergency recipient via Voice + Messaging and awaits ack
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt NotificationDlq.Arn
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          VOICE_PROVIDER: mock
+          MESSAGING_PROVIDER: mock
+          EMERGENCY_DLQ_URL: !Ref EmergencyWorkflowDlq
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt EmergencyWorkflowDlq.QueueName
+
+  SaathiAdvanceContactIndexFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-emergency-advance"
+      CodeUri: ../services/api/
+      Handler: app.handlers.emergency_workflow.advance_contact_index_handler
+      Description: Advances contact_index for secondary emergency escalation
+
+  SaathiMarkManualReviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-emergency-manual-review"
+      CodeUri: ../services/api/
+      Handler: app.handlers.emergency_workflow.mark_manual_review_handler
+      Description: Marks unacknowledged/exhausted emergency incident for manual review
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          EMERGENCY_DLQ_URL: !Ref EmergencyWorkflowDlq
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt EmergencyWorkflowDlq.QueueName
+
+  SaathiEmergencyStateMachine:
+    Type: AWS::Serverless::StateMachine
+    DependsOn: EmergencyStateMachineLogGroup
+    Properties:
+      Name: !Sub "saathi-${Environment}-emergency-escalation"
+      DefinitionUri: statemachine/emergency_escalation.asl.json
+      DefinitionSubstitutions:
+        EmergencyContactFunctionArn: !GetAtt SaathiEmergencyContactFunction.Arn
+        AdvanceContactIndexFunctionArn: !GetAtt SaathiAdvanceContactIndexFunction.Arn
+        MarkManualReviewFunctionArn: !GetAtt SaathiMarkManualReviewFunction.Arn
+      Logging:
+        Level: ALL
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt EmergencyStateMachineLogGroup.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiEmergencyContactFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiAdvanceContactIndexFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiMarkManualReviewFunction
+        - CloudWatchLogsFullAccess
+
 Outputs:
   ApiEndpointUrl:
     Description: Base URL for the SAATHI HTTP API
@@ -662,3 +771,9 @@ Outputs:
   VoiceBridgeAlbDns:
     Description: Application Load Balancer DNS for ECS Fargate WebSocket Voice Bridge
     Value: !GetAtt VoiceBridgeAlb.DNSName
+  EmergencyStateMachineArn:
+    Description: Step Functions State Machine ARN for emergency escalation
+    Value: !Ref SaathiEmergencyStateMachine
+  EmergencyDlqUrl:
+    Description: SQS Dead-Letter Queue URL for failed emergency workflows
+    Value: !Ref EmergencyWorkflowDlq

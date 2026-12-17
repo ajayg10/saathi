@@ -1,0 +1,70 @@
+{
+  "Comment": "SAATHI Phase 4 Emergency Escalation Workflow",
+  "StartAt": "ContactAndWaitForAck",
+  "States": {
+    "ContactAndWaitForAck": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "TimeoutSecondsPath": "$.escalation_timeout_seconds",
+      "Parameters": {
+        "FunctionName": "${EmergencyContactFunctionArn}",
+        "Payload": {
+          "incident_id.$": "$.incident_id",
+          "profile_id.$": "$.profile_id",
+          "contact_index.$": "$.contact_index",
+          "total_contacts.$": "$.total_contacts",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "ResultPath": "$.timeout_error",
+          "Next": "AdvanceContactIndex"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure_error",
+          "Next": "AdvanceContactIndex"
+        }
+      ],
+      "Next": "IncidentAcknowledged"
+    },
+    "AdvanceContactIndex": {
+      "Type": "Task",
+      "Resource": "${AdvanceContactIndexFunctionArn}",
+      "Next": "HasMoreContacts"
+    },
+    "HasMoreContacts": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.contact_index",
+          "NumericLessThanPath": "$.total_contacts",
+          "Next": "ContactAndWaitForAck"
+        }
+      ],
+      "Default": "MarkFailedManualReview"
+    },
+    "MarkFailedManualReview": {
+      "Type": "Task",
+      "Resource": "${MarkManualReviewFunctionArn}",
+      "End": true
+    },
+    "IncidentAcknowledged": {
+      "Type": "Succeed"
+    }
+  }
+}
