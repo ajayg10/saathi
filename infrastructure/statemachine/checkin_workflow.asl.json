@@ -1,0 +1,125 @@
+{
+  "Comment": "SAATHI Phase 2 Scheduled & Manual Check-in Workflow",
+  "StartAt": "InitiateCallAndWait",
+  "States": {
+    "InitiateCallAndWait": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "TimeoutSeconds": 120,
+      "Parameters": {
+        "FunctionName": "${InitiateCallFunctionArn}",
+        "Payload": {
+          "session_id.$": "$.session_id",
+          "profile_id.$": "$.profile_id",
+          "attempt.$": "$.attempt",
+          "max_retries.$": "$.max_retries",
+          "retry_delay_seconds.$": "$.retry_delay_seconds",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "ResultPath": "$.timeout_error",
+          "Next": "CheckRetryAfterTimeout"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.task_error",
+          "Next": "RecordUncertainOutcome"
+        }
+      ],
+      "Next": "EvaluateCallResult"
+    },
+    "EvaluateCallResult": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Or": [
+            {
+              "Variable": "$.call_status",
+              "StringEquals": "NO_ANSWER"
+            },
+            {
+              "Variable": "$.call_status",
+              "StringEquals": "BUSY"
+            }
+          ],
+          "Next": "CheckRetryBudget"
+        }
+      ],
+      "Default": "RecordFinalOutcome"
+    },
+    "CheckRetryAfterTimeout": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.attempt",
+          "NumericLessThanEqualsPath": "$.max_retries",
+          "Next": "WaitBeforeRetry"
+        }
+      ],
+      "Default": "RecordNoResponseOutcome"
+    },
+    "CheckRetryBudget": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.attempt",
+          "NumericLessThanEqualsPath": "$.max_retries",
+          "Next": "WaitBeforeRetry"
+        }
+      ],
+      "Default": "RecordNoResponseOutcome"
+    },
+    "WaitBeforeRetry": {
+      "Type": "Wait",
+      "SecondsPath": "$.retry_delay_seconds",
+      "Next": "IncrementAttempt"
+    },
+    "IncrementAttempt": {
+      "Type": "Task",
+      "Resource": "${IncrementAttemptFunctionArn}",
+      "Next": "InitiateCallAndWait"
+    },
+    "RecordFinalOutcome": {
+      "Type": "Task",
+      "Resource": "${RecordOutcomeFunctionArn}",
+      "End": true
+    },
+    "RecordNoResponseOutcome": {
+      "Type": "Task",
+      "Resource": "${RecordOutcomeFunctionArn}",
+      "Parameters": {
+        "session_id.$": "$.session_id",
+        "outcome": "NO_RESPONSE",
+        "call_status": "NO_ANSWER",
+        "transcript_summary": "No response after configured retry attempts."
+      },
+      "End": true
+    },
+    "RecordUncertainOutcome": {
+      "Type": "Task",
+      "Resource": "${RecordOutcomeFunctionArn}",
+      "Parameters": {
+        "session_id.$": "$.session_id",
+        "outcome": "UNCERTAIN",
+        "call_status": "FAILED",
+        "transcript_summary": "Check-in call encountered an unexpected provider error."
+      },
+      "End": true
+    }
+  }
+}
