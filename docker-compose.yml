@@ -1,0 +1,51 @@
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    container_name: saathi-dynamodb-local
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+    ports:
+      - "8001:8000"
+
+  api:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    container_name: saathi-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    environment:
+      APP_ENV: development
+      LOG_FORMAT: json
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      DYNAMODB_TABLE_NAME: saathi-dev-core
+      DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+      AUTH_MODE: auto
+    volumes:
+      - ./services/api/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      - dynamodb-local
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      target: dev
+    container_name: saathi-web
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_VERSION: v1
+      NEXT_PUBLIC_AWS_REGION: ap-south-1
+    volumes:
+      - ./apps/web/src:/app/src
+    depends_on:
+      - api

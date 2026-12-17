@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Next.js
+apps/web/.next/
+apps/web/out/
+apps/web/build/
+next-env.d.ts
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
