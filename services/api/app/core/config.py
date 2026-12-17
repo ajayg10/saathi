@@ -1,0 +1,136 @@
+"""Application settings loaded from environment variables."""
+
+from functools import lru_cache
+from typing import List, Optional
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed runtime settings for the SAATHI FastAPI service."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = Field(default="SAATHI", description="Service display name")
+    app_env: str = Field(default="development", description="Runtime environment")
+    app_version: str = Field(default="0.1.0", description="Application version")
+    aws_region: str = Field(default="ap-south-1", description="Primary AWS region")
+
+    api_v1_prefix: str = Field(default="/api/v1", description="Versioned API prefix")
+    log_level: str = Field(default="INFO", description="Root log level")
+    log_format: str = Field(default="json", description="Log output format: json or text")
+
+    cors_origins: List[str] = Field(
+        default=["http://localhost:3000", "http://127.0.0.1:3000"],
+        description="Allowed CORS origins",
+    )
+
+    # DynamoDB configuration
+    dynamodb_table_name: str = Field(
+        default="saathi-dev-core",
+        description="DynamoDB single-table name",
+    )
+    dynamodb_endpoint_url: Optional[str] = Field(
+        default=None,
+        description="Optional DynamoDB endpoint URL for local development",
+    )
+
+    # Amazon Cognito configuration
+    cognito_user_pool_id: Optional[str] = Field(
+        default=None,
+        description="Amazon Cognito User Pool ID",
+    )
+    cognito_app_client_id: Optional[str] = Field(
+        default=None,
+        description="Amazon Cognito App Client ID",
+    )
+    auth_mode: str = Field(
+        default="auto",
+        description="Auth mode: auto (cognito if pool ID set, else dev in development), cognito, or dev",
+    )
+    dev_jwt_secret: Optional[str] = Field(
+        default=None,
+        description="Optional local development JWT signing secret (never used in production)",
+    )
+
+    # Phase 2: VoiceProvider, Step Functions & EventBridge Scheduler
+    voice_provider: str = Field(
+        default="mock",
+        description="Voice provider backend: mock or exotel",
+    )
+    checkin_state_machine_arn: Optional[str] = Field(
+        default=None,
+        description="AWS Step Functions state machine ARN for check-in workflow",
+    )
+    scheduler_target_lambda_arn: Optional[str] = Field(
+        default=None,
+        description="Target Lambda ARN invoked by EventBridge Scheduler",
+    )
+    scheduler_role_arn: Optional[str] = Field(
+        default=None,
+        description="IAM role ARN assumed by EventBridge Scheduler",
+    )
+    scheduler_group_name: str = Field(
+        default="default",
+        description="EventBridge Scheduler schedule group name",
+    )
+    checkin_call_timeout_seconds: int = Field(
+        default=120,
+        description="Timeout waiting for voice provider callback",
+    )
+    exotel_subdomain: Optional[str] = Field(default=None)
+    exotel_caller_id: Optional[str] = Field(default=None)
+    exotel_account_sid: Optional[str] = Field(default=None)
+    exotel_api_key: Optional[str] = Field(default=None)
+    exotel_api_token: Optional[str] = Field(default=None)
+    exotel_webhook_secret: Optional[str] = Field(default=None)
+    voice_bridge_ws_url: Optional[str] = Field(default=None)
+
+    # Phase 3: Amazon Bedrock Nova AI & Privacy
+    bedrock_region: str = Field(
+        default="ap-south-1",
+        description="AWS region for Amazon Bedrock Nova inference",
+    )
+    bedrock_model_id: str = Field(
+        default="apac.amazon.nova-lite-v1:0",
+        description="Amazon Bedrock Nova model or inference profile ID",
+    )
+    bedrock_enabled: bool = Field(
+        default=True,
+        description="Use Bedrock Nova when available, with deterministic fallback",
+    )
+    store_raw_audio: bool = Field(
+        default=False,
+        description="Never store raw call audio by default",
+    )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: str | List[str]) -> List[str]:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @property
+    def effective_auth_mode(self) -> str:
+        if self.auth_mode in ("cognito", "dev"):
+            if self.auth_mode == "dev" and self.app_env.lower() == "production":
+                return "cognito"
+            return self.auth_mode
+        if self.cognito_user_pool_id:
+            return "cognito"
+        if self.app_env.lower() == "development":
+            return "dev"
+        return "cognito"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings."""
+    return Settings()

@@ -1,0 +1,664 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  SAATHI - AI-Powered Elderly Safety & Emergency Response Platform (Phase 0 Foundation).
+  Target Region: ap-south-1 (Mumbai).
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment environment name.
+
+  CorsAllowOrigin:
+    Type: String
+    Default: "http://localhost:3000"
+    Description: Allowed CORS origin for API Gateway.
+
+  VoiceBridgeImage:
+    Type: String
+    Default: "public.ecr.aws/docker/library/python:3.12-slim"
+    Description: Container image URI for the ECS Fargate voice bridge service.
+
+  BedrockModelId:
+    Type: String
+    Default: "apac.amazon.nova-lite-v1:0"
+    Description: Amazon Bedrock Nova model or inference profile ID.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Tracing: Active
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # CloudWatch Log Groups
+  # ---------------------------------------------------------------------------
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/apigateway/saathi-${Environment}-api"
+      RetentionInDays: 30
+
+  ApiLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/saathi-${Environment}-api"
+      RetentionInDays: 30
+
+  StateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/saathi-${Environment}-checkin"
+      RetentionInDays: 30
+
+  # ---------------------------------------------------------------------------
+  # API Gateway (HTTP API)
+  # ---------------------------------------------------------------------------
+  SaathiHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Environment
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref CorsAllowOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Request-ID
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+      Auth:
+        Authorizers:
+          CognitoAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${SaathiUserPool}"
+              audience:
+                - !Ref SaathiUserPoolClient
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","httpMethod":"$context.httpMethod","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength"}'
+
+  # ---------------------------------------------------------------------------
+  # FastAPI Lambda Function
+  # ---------------------------------------------------------------------------
+  SaathiApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiLambdaLogGroup
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-api"
+      CodeUri: ../services/api/
+      Handler: app.main.handler
+      Description: SAATHI Phase 0 FastAPI service via Mangum
+      LoggingConfig:
+        LogGroup: !Ref ApiLambdaLogGroup
+      Environment:
+        Variables:
+          APP_NAME: SAATHI
+          APP_ENV: !Ref Environment
+          APP_VERSION: "0.1.0"
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          CORS_ORIGINS: !Ref CorsAllowOrigin
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          SECRETS_MANAGER_SECRET_ARN: !Ref SaathiAppSecret
+          COGNITO_USER_POOL_ID: !Ref SaathiUserPool
+          COGNITO_APP_CLIENT_ID: !Ref SaathiUserPoolClient
+          AUTH_MODE: cognito
+          VOICE_PROVIDER: mock
+          CHECKIN_STATE_MACHINE_ARN: !Ref SaathiCheckinStateMachine
+          SCHEDULER_TARGET_LAMBDA_ARN: !GetAtt SaathiSchedulerTriggerFunction.Arn
+          SCHEDULER_ROLE_ARN: !GetAtt SaathiSchedulerExecutionRole.Arn
+          SCHEDULER_GROUP_NAME: default
+          BEDROCK_REGION: !Ref AWS::Region
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_ENABLED: "true"
+          STORE_RAW_AUDIO: "false"
+          VOICE_BRIDGE_WS_URL: !Sub "ws://${VoiceBridgeAlb.DNSName}/ws/exotel"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref SaathiAppSecret
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+                - states:StopExecution
+                - states:GetExecutionHistory
+                - states:SendTaskSuccess
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - scheduler:CreateSchedule
+                - scheduler:UpdateSchedule
+                - scheduler:DeleteSchedule
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - iam:PassRole
+              Resource: !GetAtt SaathiSchedulerExecutionRole.Arn
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /health
+            Method: GET
+        ApiV1Status:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/status
+            Method: GET
+        AuthConfig:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/auth/config
+            Method: GET
+        VoiceCallback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/checkins/callbacks/voice
+            Method: POST
+        ExotelWebhook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/voice/exotel/webhook
+            Method: POST
+        VoiceConversationStep:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/voice/conversation/step
+            Method: POST
+        ApiV1ProtectedProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/{proxy+}
+            Method: ANY
+            Auth:
+              Authorizer: CognitoAuthorizer
+
+  # ---------------------------------------------------------------------------
+  # CloudWatch Alarm (Lambda Errors)
+  # ---------------------------------------------------------------------------
+  ApiErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "saathi-${Environment}-api-errors"
+      AlarmDescription: Alerts when SAATHI API Lambda records invocation errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SaathiApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  # ---------------------------------------------------------------------------
+  # DynamoDB Core Table (Single-Table Foundation)
+  # ---------------------------------------------------------------------------
+  SaathiCoreTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "saathi-${Environment}-core"
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Project
+          Value: SAATHI
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ---------------------------------------------------------------------------
+  # Amazon Cognito (Provisioned for Future Authentication)
+  # ---------------------------------------------------------------------------
+  SaathiUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "saathi-${Environment}-users"
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+
+  SaathiUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "saathi-${Environment}-web-client"
+      UserPoolId: !Ref SaathiUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  SaathiFamilyGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: FAMILY
+      Description: Family caregivers managing elderly profiles
+      UserPoolId: !Ref SaathiUserPool
+      Precedence: 10
+
+  SaathiAdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: ADMIN
+      Description: Platform administrators with cross-family oversight
+      UserPoolId: !Ref SaathiUserPool
+      Precedence: 1
+
+  # ---------------------------------------------------------------------------
+  # AWS Secrets Manager (Placeholder Secret Shell)
+  # ---------------------------------------------------------------------------
+  SaathiAppSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "saathi/${Environment}/app-config"
+      Description: Placeholder secret container for future SAATHI integrations (AI/Telephony).
+      GenerateSecretString:
+        SecretStringTemplate: '{"placeholder":"configured_in_future_phase"}'
+        GenerateStringKey: bootstrap_token
+        ExcludePunctuation: true
+        PasswordLength: 32
+
+  # ---------------------------------------------------------------------------
+  # Phase 2: Check-in Workflow Lambdas, Step Functions & EventBridge Scheduler
+  # ---------------------------------------------------------------------------
+  SaathiInitiateCallFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-checkin-initiate"
+      CodeUri: ../services/api/
+      Handler: app.handlers.checkin_workflow.initiate_call_task_handler
+      Description: Initiates outbound VoiceProvider call and stores Step Functions task token
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          VOICE_PROVIDER: mock
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+
+  SaathiIncrementAttemptFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-checkin-increment"
+      CodeUri: ../services/api/
+      Handler: app.handlers.checkin_workflow.increment_attempt_handler
+      Description: Increments retry attempt counter for Step Functions check-in loop
+
+  SaathiRecordOutcomeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-checkin-outcome"
+      CodeUri: ../services/api/
+      Handler: app.handlers.checkin_workflow.record_outcome_task_handler
+      Description: Records final check-in outcome in DynamoDB
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+
+  SaathiCheckinStateMachine:
+    Type: AWS::Serverless::StateMachine
+    DependsOn: StateMachineLogGroup
+    Properties:
+      Name: !Sub "saathi-${Environment}-checkin-workflow"
+      DefinitionUri: statemachine/checkin_workflow.asl.json
+      DefinitionSubstitutions:
+        InitiateCallFunctionArn: !GetAtt SaathiInitiateCallFunction.Arn
+        IncrementAttemptFunctionArn: !GetAtt SaathiIncrementAttemptFunction.Arn
+        RecordOutcomeFunctionArn: !GetAtt SaathiRecordOutcomeFunction.Arn
+      Logging:
+        Level: ALL
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiInitiateCallFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiIncrementAttemptFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SaathiRecordOutcomeFunction
+        - CloudWatchLogsFullAccess
+
+  SaathiSchedulerTriggerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-scheduler-trigger"
+      CodeUri: ../services/api/
+      Handler: app.handlers.checkin_workflow.scheduler_trigger_handler
+      Description: EventBridge Scheduler target that validates schedule and starts Step Functions
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          VOICE_PROVIDER: mock
+          CHECKIN_STATE_MACHINE_ARN: !Ref SaathiCheckinStateMachine
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt SaathiCheckinStateMachine.Name
+
+  SaathiSchedulerExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "saathi-${Environment}-scheduler-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeCheckinTriggerLambda
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt SaathiSchedulerTriggerFunction.Arn
+
+  # ---------------------------------------------------------------------------
+  # Phase 3: ECS Fargate WebSocket Voice Bridge behind Application Load Balancer
+  # ---------------------------------------------------------------------------
+  VoiceBridgeVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "saathi-${Environment}-voice-vpc"
+
+  VoiceBridgeIgw:
+    Type: AWS::EC2::InternetGateway
+
+  VoiceBridgeIgwAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VoiceBridgeVpc
+      InternetGatewayId: !Ref VoiceBridgeIgw
+
+  VoiceBridgeSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VoiceBridgeVpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+
+  VoiceBridgeSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VoiceBridgeVpc
+      CidrBlock: 10.20.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+
+  VoiceBridgeRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VoiceBridgeVpc
+
+  VoiceBridgePublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: VoiceBridgeIgwAttachment
+    Properties:
+      RouteTableId: !Ref VoiceBridgeRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref VoiceBridgeIgw
+
+  VoiceBridgeSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref VoiceBridgeSubnetA
+      RouteTableId: !Ref VoiceBridgeRouteTable
+
+  VoiceBridgeSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref VoiceBridgeSubnetB
+      RouteTableId: !Ref VoiceBridgeRouteTable
+
+  VoiceBridgeAlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP/WebSocket traffic to Voice Bridge ALB
+      VpcId: !Ref VoiceBridgeVpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  VoiceBridgeTaskSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow ALB traffic to ECS Fargate Voice Bridge tasks
+      VpcId: !Ref VoiceBridgeVpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref VoiceBridgeAlbSg
+
+  VoiceBridgeAlb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub "saathi-${Environment}-voice-alb"
+      Scheme: internet-facing
+      Type: application
+      Subnets:
+        - !Ref VoiceBridgeSubnetA
+        - !Ref VoiceBridgeSubnetB
+      SecurityGroups:
+        - !Ref VoiceBridgeAlbSg
+
+  VoiceBridgeTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "saathi-${Environment}-voice-tg"
+      Port: 8080
+      Protocol: HTTP
+      TargetType: ip
+      VpcId: !Ref VoiceBridgeVpc
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+
+  VoiceBridgeListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref VoiceBridgeAlb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref VoiceBridgeTargetGroup
+
+  VoiceBridgeCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "saathi-${Environment}-voice-cluster"
+
+  VoiceBridgeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/saathi-${Environment}-voice-bridge"
+      RetentionInDays: 30
+
+  VoiceBridgeTaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  VoiceBridgeTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "saathi-${Environment}-voice-bridge"
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: "256"
+      Memory: "512"
+      ExecutionRoleArn: !GetAtt VoiceBridgeTaskExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: voice-bridge
+          Image: !Ref VoiceBridgeImage
+          PortMappings:
+            - ContainerPort: 8080
+              Protocol: tcp
+          Environment:
+            - Name: SAATHI_API_BASE_URL
+              Value: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref VoiceBridgeLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: voice-bridge
+
+  VoiceBridgeService:
+    Type: AWS::ECS::Service
+    DependsOn: VoiceBridgeListener
+    Properties:
+      ServiceName: !Sub "saathi-${Environment}-voice-bridge"
+      Cluster: !Ref VoiceBridgeCluster
+      TaskDefinition: !Ref VoiceBridgeTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets:
+            - !Ref VoiceBridgeSubnetA
+            - !Ref VoiceBridgeSubnetB
+          SecurityGroups:
+            - !Ref VoiceBridgeTaskSg
+      LoadBalancers:
+        - ContainerName: voice-bridge
+          ContainerPort: 8080
+          TargetGroupArn: !Ref VoiceBridgeTargetGroup
+
+Outputs:
+  ApiEndpointUrl:
+    Description: Base URL for the SAATHI HTTP API
+    Value: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+  DynamoDbTableName:
+    Description: Core DynamoDB table name
+    Value: !Ref SaathiCoreTable
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID for future authentication
+    Value: !Ref SaathiUserPool
+  CognitoUserPoolClientId:
+    Description: Cognito App Client ID for future authentication
+    Value: !Ref SaathiUserPoolClient
+  SecretsManagerArn:
+    Description: Secrets Manager ARN for application secrets
+    Value: !Ref SaathiAppSecret
+  CheckinStateMachineArn:
+    Description: Step Functions State Machine ARN for check-in orchestration
+    Value: !Ref SaathiCheckinStateMachine
+  SchedulerTriggerLambdaArn:
+    Description: Lambda ARN invoked by EventBridge Scheduler
+    Value: !GetAtt SaathiSchedulerTriggerFunction.Arn
+  SchedulerRoleArn:
+    Description: IAM Role ARN assumed by EventBridge Scheduler
+    Value: !GetAtt SaathiSchedulerExecutionRole.Arn
+  VoiceBridgeAlbDns:
+    Description: Application Load Balancer DNS for ECS Fargate WebSocket Voice Bridge
+    Value: !GetAtt VoiceBridgeAlb.DNSName
