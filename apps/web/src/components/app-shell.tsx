@@ -1,0 +1,90 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { HeartHandshake, LayoutDashboard, LogOut, Shield, Users } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { user, logout } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const handleLogout = () => {
+    logout();
+    router.push("/login");
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[var(--background)]">
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-6">
+            <Link href="/dashboard" className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm">
+                <HeartHandshake className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <span className="block text-base font-bold tracking-tight text-[var(--foreground)]">
+                  SAATHI
+                </span>
+                <span className="block text-xs font-medium text-[var(--muted-foreground)]">
+                  Caregiver Portal
+                </span>
+              </div>
+            </Link>
+
+            <nav aria-label="Dashboard navigation" className="hidden items-center gap-2 sm:flex">
+              <Link
+                href="/dashboard"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  pathname === "/dashboard"
+                    ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                Dashboard
+              </Link>
+              <Link
+                href="/profiles/new"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  pathname === "/profiles/new"
+                    ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                Add Elder
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="hidden items-center gap-2.5 sm:flex">
+                <Badge variant={user.role === "ADMIN" ? "navy" : "default"}>
+                  <Shield className="h-3 w-3" aria-hidden="true" />
+                  {user.role}
+                </Badge>
+                <span className="text-sm font-medium text-[var(--foreground)]">
+                  {user.name || user.email}
+                </span>
+              </div>
+            )}
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        {children}
+      </main>
+    </div>
+  );
+}
