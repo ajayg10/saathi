@@ -187,6 +187,10 @@ export interface ProfileCardSummary {
   checkin_enabled: boolean;
   checkin_language: PreferredLanguage;
   preferred_times: string[];
+  last_checkin_at?: string | null;
+  last_checkin_outcome?: string | null;
+  current_safety_status: string;
+  next_scheduled_checkin?: string | null;
 }
 
 export type IncidentState =
@@ -250,17 +254,40 @@ export interface EmergencyIncident {
   updated_at: string;
 }
 
+export interface DashboardAnalytics {
+  total_checkins: number;
+  completed_checkins: number;
+  completion_rate_percent: number;
+  missed_checkins: number;
+  average_acknowledgement_seconds?: number | null;
+  total_emergency_incidents: number;
+}
+
 export interface DashboardSummary {
   metrics: {
+    total_profiles: number;
     people_monitored: number;
     todays_checkins: number;
     active_emergency_incidents: number;
+    successful_checkins: number;
+    pending_acknowledgements: number;
   };
+  analytics: DashboardAnalytics;
   recent_activity: ActivityItem[];
   upcoming_checkins: UpcomingCheckinItem[];
   recent_checkins: CheckinSession[];
   active_incidents: EmergencyIncident[];
+  incident_history: EmergencyIncident[];
   profile_cards: ProfileCardSummary[];
+}
+
+export function getDashboardWebSocketUrl(token: string): string {
+  const configuredWs = process.env.NEXT_PUBLIC_WS_URL?.replace(/\/$/, "");
+  if (configuredWs) {
+    return `${configuredWs}?token=${encodeURIComponent(token)}`;
+  }
+  const base = API_BASE_URL.replace(/^http/, "ws");
+  return `${base}/api/v1/ws/dashboard?token=${encodeURIComponent(token)}`;
 }
 
 const API_BASE_URL =

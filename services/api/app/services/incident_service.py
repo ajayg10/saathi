@@ -26,6 +26,8 @@ from app.schemas.incident import (
 )
 from app.schemas.profile import ConsentStatus
 from app.services import saathi_service
+from app.services.metrics_service import emit_metric
+from app.services.realtime_service import publish_realtime_event
 
 logger = logging.getLogger("saathi.incident")
 
@@ -345,6 +347,19 @@ def create_and_start_incident(
         description=f"Emergency incident triggered for {prof['name']}: {reason}",
         is_demo=is_demo,
     )
+    logger.info(
+        "Emergency incident created",
+        extra={"incident_id": incident_id, "profile_id": profile_id, "owner_id": prof["owner_id"]},
+    )
+    emit_metric(settings, metric_name="IncidentCreated", incident_id=incident_id)
+    if settings.emergency_state_machine_arn:
+        publish_realtime_event(
+            settings,
+            owner_id=prof["owner_id"],
+            event_type="INCIDENT_UPDATED",
+            entity_id=incident_id,
+            detail={"state": item["state"], "profile_id": profile_id},
+        )
     return _item_to_incident(item), False
 
 
@@ -484,6 +499,7 @@ def contact_emergency_recipient(
             action="PROVIDER_FAILURE",
             detail=f"Failed to contact {contact['name']} (priority {contact['priority']}): {attempt_record['error']}",
         )
+        emit_metric(settings, metric_name="ProviderError", incident_id=incident_id)
         _send_to_dlq(
             settings,
             {
@@ -504,6 +520,13 @@ def contact_emergency_recipient(
         )
 
     _save_incident(table, item)
+    publish_realtime_event(
+        settings,
+        owner_id=item["owner_id"],
+        event_type="INCIDENT_UPDATED",
+        entity_id=incident_id,
+        detail={"state": item["state"]},
+    )
     return item
 
 
@@ -623,6 +646,18 @@ def acknowledge_incident(
         description=f"Emergency alert for {item['profile_name']} acknowledged by {user.email}",
         is_demo=bool(item.get("is_demo", False)),
     )
+    logger.info(
+        "Emergency incident acknowledged",
+        extra={"incident_id": incident_id, "owner_id": item["owner_id"]},
+    )
+    emit_metric(settings, metric_name="IncidentAcknowledged", incident_id=incident_id)
+    publish_realtime_event(
+        settings,
+        owner_id=item["owner_id"],
+        event_type="INCIDENT_UPDATED",
+        entity_id=incident_id,
+        detail={"state": IncidentState.ACKNOWLEDGED.value},
+    )
     return _item_to_incident(item)
 
 
@@ -674,6 +709,15 @@ def resolve_incident(
             ) from exc
         raise
 
+    from app.core.config import get_settings
+
+    publish_realtime_event(
+        get_settings(),
+        owner_id=item["owner_id"],
+        event_type="INCIDENT_UPDATED",
+        entity_id=incident_id,
+        detail={"state": IncidentState.RESOLVED.value},
+    )
     return _item_to_incident(item)
 
 
@@ -715,6 +759,13 @@ def cancel_incident(
         detail=f"Cancelled by {user.email}",
     )
     _save_incident(table, item)
+    publish_realtime_event(
+        settings,
+        owner_id=item["owner_id"],
+        event_type="INCIDENT_UPDATED",
+        entity_id=incident_id,
+        detail={"state": IncidentState.CANCELLED.value},
+    )
     return _item_to_incident(item)
 
 

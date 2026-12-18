@@ -31,6 +31,8 @@ from app.schemas.checkin_session import (
 from app.schemas.contact import ContactDesignation
 from app.schemas.profile import ConsentStatus, PreferredLanguage, ProfileStatus
 from app.services import saathi_service
+from app.services.metrics_service import emit_metric
+from app.services.realtime_service import publish_realtime_event
 
 logger = logging.getLogger("saathi.checkin_workflow")
 
@@ -351,6 +353,13 @@ def start_checkin_session(
         action="checkin_started",
         description=f"Started {trigger_type.value.lower()} check-in for {profile['name']}",
     )
+    publish_realtime_event(
+        settings,
+        owner_id=owner_id,
+        event_type="CHECKIN_UPDATED",
+        entity_id=session_id,
+        detail={"profile_id": profile_id, "status": item["status"]},
+    )
     return _item_to_session(item), False
 
 
@@ -547,12 +556,23 @@ def finalize_session_outcome(
         description=f"Check-in for {item['profile_name']} recorded outcome: {outcome.value}",
     )
 
-    # Trigger Phase 4 emergency incident on deterministic EMERGENCY or configured NO_RESPONSE
     from app.core.config import get_settings
     from app.schemas.incident import IncidentSeverity, IncidentTriggerType
     from app.services import incident_service
 
     cfg = get_settings()
+    emit_metric(
+        cfg,
+        metric_name="CheckinCompleted",
+        session_id=session_id,
+    )
+    publish_realtime_event(
+        cfg,
+        owner_id=item["owner_id"],
+        event_type="CHECKIN_UPDATED",
+        entity_id=session_id,
+        detail={"profile_id": item["profile_id"], "outcome": outcome.value},
+    )
     should_escalate = outcome == CheckinOutcome.EMERGENCY or (
         outcome == CheckinOutcome.NO_RESPONSE and cfg.escalate_on_no_response
     )

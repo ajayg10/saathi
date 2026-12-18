@@ -13,9 +13,23 @@ from app.schemas.profile import ElderlyProfileResponse, PreferredLanguage
 class DashboardMetrics(BaseModel):
     """Top-level KPI metrics derived from persisted data."""
 
+    total_profiles: int = 0
     people_monitored: int
     todays_checkins: int
     active_emergency_incidents: int
+    successful_checkins: int = 0
+    pending_acknowledgements: int = 0
+
+
+class DashboardAnalytics(BaseModel):
+    """Real analytics computed strictly from persisted check-ins and incidents."""
+
+    total_checkins: int = 0
+    completed_checkins: int = 0
+    completion_rate_percent: float = 0.0
+    missed_checkins: int = 0
+    average_acknowledgement_seconds: Optional[float] = None
+    total_emergency_incidents: int = 0
 
 
 class ActivityItem(BaseModel):
@@ -51,14 +65,20 @@ class ProfileCardSummary(BaseModel):
     checkin_enabled: bool = False
     checkin_language: PreferredLanguage = PreferredLanguage.EN
     preferred_times: List[str] = []
+    last_checkin_at: Optional[datetime] = None
+    last_checkin_outcome: Optional[str] = None
+    current_safety_status: str = "NO_DATA"
+    next_scheduled_checkin: Optional[str] = None
 
 
 class DashboardSummaryResponse(BaseModel):
-    """Complete Phase 1 dashboard payload."""
+    """Complete Phase 5 real-time dashboard payload."""
 
     metrics: DashboardMetrics
+    analytics: DashboardAnalytics = DashboardAnalytics()
     recent_activity: List[ActivityItem]
     upcoming_checkins: List[UpcomingCheckinItem]
     recent_checkins: List[CheckinSessionResponse] = []
     active_incidents: List[IncidentResponse] = []
+    incident_history: List[IncidentResponse] = []
     profile_cards: List[ProfileCardSummary]

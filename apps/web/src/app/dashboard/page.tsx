@@ -3,13 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  Activity,
   AlertTriangle,
+  BarChart3,
   CalendarClock,
   CheckCircle2,
   Clock,
   MapPin,
   Phone,
   Plus,
+  Radio,
+  ShieldAlert,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -30,20 +34,28 @@ import {
   escalateIncident,
   fetchDashboardSummary,
   formatIST,
+  getDashboardWebSocketUrl,
   resolveIncident,
   seedDemoData,
   type CheckinOutcome,
   type DashboardSummary,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
-function outcomeVariant(outcome?: CheckinOutcome | null) {
+function outcomeVariant(outcome?: CheckinOutcome | string | null) {
   if (outcome === "SAFE") return "default" as const;
-  if (outcome === "NEEDS_ASSISTANCE" || outcome === "NO_RESPONSE" || outcome === "EMERGENCY") {
+  if (
+    outcome === "NEEDS_ASSISTANCE" ||
+    outcome === "NO_RESPONSE" ||
+    outcome === "EMERGENCY" ||
+    outcome === "CONTACTING_PRIMARY" ||
+    outcome === "CONTACTING_SECONDARY" ||
+    outcome === "FAILED_REQUIRING_MANUAL_REVIEW"
+  ) {
     return "warning" as const;
   }
   return "navy" as const;
 }
-import { useAuth } from "@/lib/auth";
 
 export default function DashboardPage() {
   const { token, user } = useAuth();
@@ -52,10 +64,12 @@ export default function DashboardPage() {
   const [seeding, setSeeding] = React.useState(false);
   const [includeAll, setIncludeAll] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [wsState, setWsState] = React.useState<"connected" | "reconnecting" | "offline">(
+    "offline"
+  );
 
   const loadDashboard = React.useCallback(async () => {
     if (!token) return;
-    setLoading(true);
     setError(null);
     try {
       const data = await fetchDashboardSummary(token, includeAll);
@@ -68,8 +82,57 @@ export default function DashboardPage() {
   }, [token, includeAll]);
 
   React.useEffect(() => {
+    setLoading(true);
     void loadDashboard();
   }, [loadDashboard]);
+
+  // Real-time WebSocket connection for instant dashboard & control room updates
+  React.useEffect(() => {
+    if (!token) return;
+    let closedByUser = false;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connect = () => {
+      try {
+        ws = new WebSocket(getDashboardWebSocketUrl(token));
+        ws.onopen = () => {
+          setWsState("connected");
+        };
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (
+              msg.event_type === "CHECKIN_UPDATED" ||
+              msg.event_type === "INCIDENT_UPDATED" ||
+              msg.event_type === "DASHBOARD_REFRESH"
+            ) {
+              void loadDashboard();
+            }
+          } catch {
+            // ignore non-json keepalive
+          }
+        };
+        ws.onclose = () => {
+          if (closedByUser) return;
+          setWsState("reconnecting");
+          reconnectTimer = setTimeout(connect, 4000);
+        };
+        ws.onerror = () => {
+          ws?.close();
+        };
+      } catch {
+        setWsState("offline");
+      }
+    };
+
+    connect();
+    return () => {
+      closedByUser = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      ws?.close();
+    };
+  }, [token, loadDashboard]);
 
   const handleSeedDemo = async () => {
     if (!token) return;
@@ -105,15 +168,25 @@ export default function DashboardPage() {
   return (
     <ProtectedRoute>
       <AppShell>
-        <div className="space-y-8">
+        <div className="space-y-10">
           {/* Header Row */}
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
-                Caregiver Dashboard
-              </h1>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
+                  Real-Time Caregiver Dashboard
+                </h1>
+                <Badge variant={wsState === "connected" ? "default" : "outline"}>
+                  <Radio className="h-3 w-3" aria-hidden="true" />
+                  {wsState === "connected"
+                    ? "Live Connected"
+                    : wsState === "reconnecting"
+                    ? "Reconnecting..."
+                    : "Offline"}
+                </Badge>
+              </div>
               <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                Monitor elderly profiles, emergency contacts, and scheduled daily check-ins.
+                Live monitoring, check-in history, emergency control room, and safety analytics (Asia/Kolkata).
               </p>
             </div>
 
@@ -154,77 +227,129 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* KPI Metrics */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription className="font-semibold">
-                  People Monitored
-                </CardDescription>
-                <Users className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-[var(--foreground)]">
-                  {loading ? "—" : summary?.metrics.people_monitored ?? 0}
-                </p>
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  Active elderly profiles
-                </p>
-              </CardContent>
-            </Card>
+          {/* 1. OVERVIEW */}
+          <section aria-labelledby="overview-heading" className="space-y-4">
+            <h2
+              id="overview-heading"
+              className="text-lg font-bold text-[var(--foreground)]"
+            >
+              1. Overview
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Total Elderly Profiles
+                  </CardDescription>
+                  <Users className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {loading ? "—" : summary?.metrics.total_profiles ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    {summary?.metrics.people_monitored ?? 0} active
+                  </p>
+                </CardContent>
+              </Card>
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription className="font-semibold">
-                  Today&apos;s Check-ins
-                </CardDescription>
-                <CalendarClock
-                  className="h-5 w-5 text-[var(--accent)]"
-                  aria-hidden="true"
-                />
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-[var(--foreground)]">
-                  {loading ? "—" : summary?.metrics.todays_checkins ?? 0}
-                </p>
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  Scheduled for today across active profiles
-                </p>
-              </CardContent>
-            </Card>
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Today&apos;s Check-ins
+                  </CardDescription>
+                  <CalendarClock className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {loading ? "—" : summary?.metrics.todays_checkins ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Scheduled today
+                  </p>
+                </CardContent>
+              </Card>
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription className="font-semibold">
-                  Active Emergency Incidents
-                </CardDescription>
-                <AlertTriangle
-                  className="h-5 w-5 text-[#8A5A14]"
-                  aria-hidden="true"
-                />
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-[var(--foreground)]">
-                  {loading ? "—" : summary?.metrics.active_emergency_incidents ?? 0}
-                </p>
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {(summary?.metrics.active_emergency_incidents ?? 0) > 0
-                    ? "Immediate caregiver attention required"
-                    : "All monitored elders currently clear"}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Active SOS Incidents
+                  </CardDescription>
+                  <AlertTriangle className="h-4 w-4 text-[#8A5A14]" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {loading ? "—" : summary?.metrics.active_emergency_incidents ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Unresolved alerts
+                  </p>
+                </CardContent>
+              </Card>
 
-          {/* Active Emergency Incidents */}
-          {summary && summary.active_incidents.length > 0 && (
-            <section aria-labelledby="incidents-heading" className="space-y-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Successful Check-ins
+                  </CardDescription>
+                  <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {loading ? "—" : summary?.metrics.successful_checkins ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Recorded as SAFE
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Pending Acknowledgements
+                  </CardDescription>
+                  <ShieldAlert className="h-4 w-4 text-[#8B2618]" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {loading ? "—" : summary?.metrics.pending_acknowledgements ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Awaiting caregiver ack
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </section>
+
+          {/* 4. EMERGENCY CONTROL ROOM (Elevated when active, always visible) */}
+          <section aria-labelledby="control-room-heading" className="space-y-4">
+            <div className="flex items-center justify-between">
               <h2
-                id="incidents-heading"
-                className="text-xl font-bold text-[#8B2618]"
+                id="control-room-heading"
+                className="text-lg font-bold text-[var(--foreground)]"
               >
-                Active Emergency Incidents
+                2. Emergency Control Room
               </h2>
+              <Badge variant={summary && summary.active_incidents.length > 0 ? "warning" : "default"}>
+                {summary?.active_incidents.length ?? 0} live incidents
+              </Badge>
+            </div>
+
+            {loading ? (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-[var(--muted-foreground)]">
+                  Loading emergency control room...
+                </CardContent>
+              </Card>
+            ) : !summary || summary.active_incidents.length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-[var(--muted-foreground)]">
+                  No active emergency incidents. All monitored elders are clear.
+                </CardContent>
+              </Card>
+            ) : (
               <div className="space-y-4">
                 {summary.active_incidents.map((inc) => (
                   <Card
@@ -240,7 +365,8 @@ export default function DashboardPage() {
                           <Badge variant="outline">{inc.trigger_type}</Badge>
                         </div>
                         <CardDescription>
-                          Reason: {inc.reason} · Triggered {formatIST(inc.created_at)}
+                          ID: <code className="text-xs">{inc.incident_id}</code> · Reason:{" "}
+                          {inc.reason} · Triggered {formatIST(inc.created_at)}
                         </CardDescription>
                       </div>
 
@@ -259,10 +385,7 @@ export default function DashboardPage() {
                               size="sm"
                               variant="outline"
                               onClick={() =>
-                                void handleIncidentAction(
-                                  "escalate",
-                                  inc.incident_id
-                                )
+                                void handleIncidentAction("escalate", inc.incident_id)
                               }
                             >
                               Escalate Next
@@ -273,10 +396,7 @@ export default function DashboardPage() {
                           <Button
                             size="sm"
                             onClick={() =>
-                              void handleIncidentAction(
-                                "resolve",
-                                inc.incident_id
-                              )
+                              void handleIncidentAction("resolve", inc.incident_id)
                             }
                           >
                             Resolve
@@ -294,28 +414,52 @@ export default function DashboardPage() {
                       </div>
                     </CardHeader>
 
-                    <CardContent className="grid gap-4 md:grid-cols-2">
+                    <CardContent className="grid gap-4 md:grid-cols-3">
                       <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs">
                         <p className="font-bold text-[var(--foreground)]">
                           Contact Attempts ({inc.contact_attempts.length})
                         </p>
                         {inc.contact_attempts.length === 0 ? (
                           <p className="text-[var(--muted-foreground)]">
-                            No contact attempts recorded.
+                            No attempts recorded.
                           </p>
                         ) : (
                           <ul className="space-y-1.5">
                             {inc.contact_attempts.map((att) => (
                               <li key={att.attempt_number}>
-                                #{att.attempt_number} Priority {att.priority}:{" "}
+                                #{att.attempt_number} P{att.priority}:{" "}
                                 <strong>{att.contact_name}</strong> ({att.contact_phone}) —{" "}
-                                Call: {att.call_status} · Msg: {att.messaging_channel}{" "}
+                                {att.call_status} · {att.messaging_channel}{" "}
                                 {att.messaging_delivered ? "✓" : "✗"}
-                                {att.error ? ` (${att.error})` : ""}
                               </li>
                             ))}
                           </ul>
                         )}
+                      </div>
+
+                      <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs">
+                        <p className="font-bold text-[var(--foreground)]">
+                          Acknowledgement &amp; Resolution
+                        </p>
+                        <p>
+                          Escalation step:{" "}
+                          <strong>
+                            {inc.current_contact_index + 1} /{" "}
+                            {Math.max(inc.total_approved_contacts, 1)}
+                          </strong>
+                        </p>
+                        <p>
+                          Acknowledged:{" "}
+                          {inc.acknowledged_at
+                            ? `${inc.acknowledged_by} (${formatIST(inc.acknowledged_at)})`
+                            : "Pending"}
+                        </p>
+                        <p>
+                          Resolved:{" "}
+                          {inc.resolved_at
+                            ? `${inc.resolved_by} (${formatIST(inc.resolved_at)})`
+                            : "Not resolved"}
+                        </p>
                       </div>
 
                       <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs">
@@ -338,20 +482,20 @@ export default function DashboardPage() {
                   </Card>
                 ))}
               </div>
-            </section>
-          )}
+            )}
+          </section>
 
-          {/* Elderly Profile Cards */}
+          {/* 3. PEOPLE */}
           <section aria-labelledby="profiles-heading" className="space-y-4">
             <div className="flex items-center justify-between">
               <h2
                 id="profiles-heading"
-                className="text-xl font-bold text-[var(--foreground)]"
+                className="text-lg font-bold text-[var(--foreground)]"
               >
-                Elderly Profiles
+                3. People
               </h2>
               <span className="text-xs font-medium text-[var(--muted-foreground)]">
-                {summary?.profile_cards.length ?? 0} total
+                {summary?.profile_cards.length ?? 0} profiles
               </span>
             </div>
 
@@ -363,9 +507,9 @@ export default function DashboardPage() {
               </Card>
             ) : summary && summary.profile_cards.length === 0 ? (
               <Card>
-                <CardContent className="flex flex-col items-center justify-center gap-4 py-12 text-center">
+                <CardContent className="flex flex-col items-center justify-center gap-4 py-10 text-center">
                   <p className="max-w-md text-sm text-[var(--muted-foreground)]">
-                    No elderly profiles yet. Add your first family member or load clearly-marked demo records to explore the dashboard.
+                    No elderly profiles yet. Add your first family member or load demo records.
                   </p>
                   <div className="flex flex-wrap gap-3">
                     <Link href="/profiles/new">
@@ -392,13 +536,8 @@ export default function DashboardPage() {
                                 <Badge variant="warning">Demo Seed</Badge>
                               )}
                             </CardTitle>
-                            <CardDescription className="mt-1 flex flex-wrap items-center gap-3 text-xs">
-                              <span>
-                                Language:{" "}
-                                <strong>
-                                  {p.preferred_language === "hi" ? "Hindi" : "English"}
-                                </strong>
-                              </span>
+                            <CardDescription className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                              <span>{p.preferred_language === "hi" ? "Hindi" : "English"}</span>
                               <span>·</span>
                               <span>{p.timezone}</span>
                               {p.location && (
@@ -414,53 +553,47 @@ export default function DashboardPage() {
                           </div>
 
                           <div className="flex flex-wrap gap-1.5">
-                            <Badge
-                              variant={
-                                p.status === "active" ? "default" : "outline"
-                              }
-                            >
-                              {p.status === "active" ? "Active" : "Inactive"}
+                            <Badge variant={outcomeVariant(card.current_safety_status)}>
+                              Status: {card.current_safety_status}
                             </Badge>
-                            <Badge
-                              variant={
-                                p.consent_status === "granted"
-                                  ? "navy"
-                                  : "warning"
-                              }
-                            >
-                              Consent: {p.consent_status}
+                            <Badge variant={p.status === "active" ? "navy" : "outline"}>
+                              {p.status}
                             </Badge>
                           </div>
                         </div>
                       </CardHeader>
 
                       <CardContent className="space-y-4">
-                        <div className="grid gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3.5 text-xs">
+                        <div className="grid gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3.5 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-[var(--muted-foreground)]">
-                              Primary Contact
+                            <span className="text-[var(--muted-foreground)]">
+                              Last Check-in
                             </span>
-                            {card.primary_contact_name ? (
-                              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--foreground)]">
-                                <Phone className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
-                                {card.primary_contact_name} ({card.primary_contact_phone})
-                              </span>
-                            ) : (
-                              <span className="text-[var(--muted-foreground)]">
-                                Not configured ({card.contacts_count} total)
-                              </span>
-                            )}
+                            <span className="font-semibold">
+                              {card.last_checkin_at
+                                ? `${card.last_checkin_outcome} · ${formatIST(
+                                    card.last_checkin_at
+                                  )}`
+                                : "No check-ins yet"}
+                            </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-[var(--muted-foreground)]">
-                              Scheduled Check-ins
+                            <span className="text-[var(--muted-foreground)]">
+                              Next Scheduled Check-in
                             </span>
-                            <span className="font-semibold text-[var(--foreground)]">
-                              {card.checkin_enabled
-                                ? `${card.preferred_times.join(", ")} (${
-                                    card.checkin_language === "hi" ? "Hindi" : "English"
-                                  })`
-                                : "Disabled"}
+                            <span className="font-semibold">
+                              {card.next_scheduled_checkin || "Disabled"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--muted-foreground)]">
+                              Primary Contact
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-semibold">
+                              <Phone className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                              {card.primary_contact_name
+                                ? `${card.primary_contact_name} (${card.primary_contact_phone})`
+                                : "Not configured"}
                             </span>
                           </div>
                         </div>
@@ -468,7 +601,7 @@ export default function DashboardPage() {
                         <div className="flex justify-end">
                           <Link href={`/profiles/${p.profile_id}`}>
                             <Button variant="outline" size="sm">
-                              Manage Profile &amp; Contacts
+                              Manage Profile &amp; Check-ins
                             </Button>
                           </Link>
                         </div>
@@ -480,138 +613,228 @@ export default function DashboardPage() {
             )}
           </section>
 
-          {/* Upcoming Check-ins & Recent Activity */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          {/* 4. CHECK-IN HISTORY */}
+          <section aria-labelledby="history-heading" className="space-y-4">
+            <h2
+              id="history-heading"
+              className="text-lg font-bold text-[var(--foreground)]"
+            >
+              4. Check-in History
+            </h2>
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
-                  Upcoming Check-ins (Today)
-                </CardTitle>
-                <CardDescription>
-                  Derived from enabled check-in schedules matching today.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {!summary || summary.upcoming_checkins.length === 0 ? (
+              <CardContent className="pt-6">
+                {loading ? (
                   <p className="text-sm text-[var(--muted-foreground)]">
-                    No check-ins scheduled for today.
+                    Loading check-in history...
+                  </p>
+                ) : !summary || summary.recent_checkins.length === 0 ? (
+                  <p className="text-sm text-[var(--muted-foreground)]">
+                    No check-in sessions recorded yet.
                   </p>
                 ) : (
-                  <ul className="space-y-2.5">
-                    {summary.upcoming_checkins.map((item, idx) => (
-                      <li
-                        key={`${item.profile_id}-${item.scheduled_time}-${idx}`}
-                        className="flex items-center justify-between rounded-xl border border-[var(--border)] px-4 py-3 text-sm"
-                      >
-                        <div>
-                          <p className="font-semibold text-[var(--foreground)]">
-                            {item.profile_name}
-                          </p>
-                          <p className="text-xs text-[var(--muted-foreground)]">
-                            {item.language === "hi" ? "Hindi" : "English"} ·{" "}
-                            {item.timezone}
-                          </p>
-                        </div>
-                        <Badge>{item.scheduled_time}</Badge>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs sm:text-sm">
+                      <thead className="border-b border-[var(--border)] text-xs uppercase text-[var(--muted-foreground)]">
+                        <tr>
+                          <th className="py-2.5 pr-4">Date &amp; Time (IST)</th>
+                          <th className="py-2.5 pr-4">Elder</th>
+                          <th className="py-2.5 pr-4">Call Result</th>
+                          <th className="py-2.5 pr-4">Intent</th>
+                          <th className="py-2.5 pr-4">Summary</th>
+                          <th className="py-2.5">Provider Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border)]">
+                        {summary.recent_checkins.map((sess) => (
+                          <tr key={sess.session_id}>
+                            <td className="whitespace-nowrap py-3 pr-4 text-xs text-[var(--muted-foreground)]">
+                              {formatIST(sess.created_at)}
+                            </td>
+                            <td className="py-3 pr-4 font-semibold">
+                              <Link
+                                href={`/profiles/${sess.profile_id}`}
+                                className="hover:underline"
+                              >
+                                {sess.profile_name}
+                              </Link>
+                            </td>
+                            <td className="py-3 pr-4">
+                              {sess.call_status || sess.status}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <Badge variant={outcomeVariant(sess.outcome)}>
+                                {sess.outcome || "PENDING"}
+                              </Badge>
+                            </td>
+                            <td className="max-w-xs py-3 pr-4 text-xs text-[var(--muted-foreground)]">
+                              {sess.transcript_summary || "—"}
+                            </td>
+                            <td className="py-3 text-xs">
+                              {sess.provider_name} · {sess.status}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </CardContent>
             </Card>
+          </section>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <CheckCircle2
-                    className="h-5 w-5 text-[var(--accent)]"
-                    aria-hidden="true"
-                  />
-                  Recent Activity
-                </CardTitle>
-                <CardDescription>
-                  Persisted updates to profiles, contacts, and check-in preferences.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {!summary || summary.recent_activity.length === 0 ? (
-                  <p className="text-sm text-[var(--muted-foreground)]">
-                    No recent activity recorded yet.
+          {/* 5. ANALYTICS */}
+          <section aria-labelledby="analytics-heading" className="space-y-4">
+            <h2
+              id="analytics-heading"
+              className="flex items-center gap-2 text-lg font-bold text-[var(--foreground)]"
+            >
+              <BarChart3 className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
+              5. Analytics &amp; Incident History
+            </h2>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Check-in Completion Rate
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {summary ? `${summary.analytics.completion_rate_percent}%` : "—"}
                   </p>
-                ) : (
-                  <ul className="space-y-2.5">
-                    {summary.recent_activity.map((act) => (
-                      <li
-                        key={act.activity_id}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border)] px-4 py-3 text-sm"
-                      >
-                        <div className="space-y-0.5">
-                          <p className="font-medium text-[var(--foreground)]">
-                            {act.description}
-                          </p>
-                          <p className="text-xs text-[var(--muted-foreground)]">
-                            {formatIST(act.created_at)}
-                          </p>
-                        </div>
-                        {act.is_demo && <Badge variant="warning">Demo</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    {summary?.analytics.completed_checkins ?? 0} of{" "}
+                    {summary?.analytics.total_checkins ?? 0} check-ins
+                  </p>
+                </CardContent>
+              </Card>
 
-          {/* Recent Check-in Outcomes */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Check-in Outcomes</CardTitle>
-              <CardDescription>
-                Live results from scheduled EventBridge and manual check-in workflows (times shown in Asia/Kolkata).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {!summary || summary.recent_checkins.length === 0 ? (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  No check-in sessions executed yet. Open a profile to start a manual check-in or enable a schedule.
-                </p>
-              ) : (
-                <ul className="space-y-2.5">
-                  {summary.recent_checkins.map((sess) => (
-                    <li
-                      key={sess.session_id}
-                      className="flex flex-col justify-between gap-2 rounded-xl border border-[var(--border)] px-4 py-3 text-sm sm:flex-row sm:items-center"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={`/profiles/${sess.profile_id}`}
-                            className="font-semibold text-[var(--foreground)] hover:underline"
-                          >
-                            {sess.profile_name}
-                          </Link>
-                          <Badge variant="outline">{sess.trigger_type}</Badge>
-                          <Badge variant={outcomeVariant(sess.outcome)}>
-                            {sess.outcome || sess.status}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Missed Check-ins
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {summary?.analytics.missed_checkins ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    NO_RESPONSE outcomes
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Avg Acknowledgement Time
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {summary?.analytics.average_acknowledgement_seconds != null
+                      ? `${summary.analytics.average_acknowledgement_seconds}s`
+                      : "N/A"}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Across acknowledged incidents
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs font-semibold">
+                    Total Emergency Incidents
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">
+                    {summary?.analytics.total_emergency_incidents ?? 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    Persisted incident records
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Clock className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                    Emergency Incident History
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {!summary || summary.incident_history.length === 0 ? (
+                    <p className="text-sm text-[var(--muted-foreground)]">
+                      No emergency incidents recorded.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2.5 text-xs">
+                      {summary.incident_history.map((inc) => (
+                        <li
+                          key={inc.incident_id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3.5 py-2.5"
+                        >
+                          <div>
+                            <p className="font-semibold text-[var(--foreground)]">
+                              {inc.profile_name} · {inc.trigger_type}
+                            </p>
+                            <p className="text-[var(--muted-foreground)]">
+                              {formatIST(inc.created_at)} · {inc.reason}
+                            </p>
+                          </div>
+                          <Badge variant={outcomeVariant(inc.state)}>
+                            {inc.state}
                           </Badge>
-                        </div>
-                        <p className="text-xs text-[var(--muted-foreground)]">
-                          {formatIST(sess.created_at)} · Attempt {sess.attempt}/{sess.max_retries + 1}
-                          {sess.transcript_summary ? ` · ${sess.transcript_summary}` : ""}
-                        </p>
-                      </div>
-                      <Link href={`/profiles/${sess.profile_id}`}>
-                        <Button variant="outline" size="sm">
-                          Inspect
-                        </Button>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Activity className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                    Recent Audit Activity
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {!summary || summary.recent_activity.length === 0 ? (
+                    <p className="text-sm text-[var(--muted-foreground)]">
+                      No audit activity recorded yet.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2 text-xs">
+                      {summary.recent_activity.map((act) => (
+                        <li
+                          key={act.activity_id}
+                          className="flex items-start justify-between gap-2 rounded-xl border border-[var(--border)] px-3.5 py-2.5"
+                        >
+                          <div>
+                            <p className="font-medium text-[var(--foreground)]">
+                              {act.description}
+                            </p>
+                            <p className="text-[var(--muted-foreground)]">
+                              {formatIST(act.created_at)}
+                            </p>
+                          </div>
+                          {act.is_demo && <Badge variant="warning">Demo</Badge>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </section>
         </div>
       </AppShell>
     </ProtectedRoute>

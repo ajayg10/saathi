@@ -134,6 +134,16 @@ class Settings(BaseSettings):
         description="Automatically trigger emergency escalation when check-in exhausts retries with NO_RESPONSE",
     )
 
+    # Phase 5: Real-Time WebSocket & CloudWatch Metrics
+    websocket_api_endpoint: Optional[str] = Field(
+        default=None,
+        description="API Gateway WebSocket Management endpoint (https://.../@stage)",
+    )
+    metrics_namespace: str = Field(
+        default="SAATHI/Platform",
+        description="CloudWatch custom metrics namespace",
+    )
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | List[str]) -> List[str]:

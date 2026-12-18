@@ -26,6 +26,7 @@ from app.schemas.contact import (
 )
 from app.schemas.dashboard import (
     ActivityItem,
+    DashboardAnalytics,
     DashboardMetrics,
     DashboardSummaryResponse,
     ProfileCardSummary,
@@ -651,12 +652,14 @@ def get_dashboard_summary(
         for a in activity_items_raw
     ]
 
-    # Fetch recent check-in sessions for the caller
+    # Fetch recent check-in sessions and emergency incidents for the caller
     from app.services.checkin_workflow_service import _item_to_session
+    from app.schemas.incident import IncidentState
+    from app.services.incident_service import _item_to_incident
 
     sessions_raw, _ = query_paginated(
         table,
-        limit=10,
+        limit=25,
         IndexName="GSI1",
         KeyConditionExpression=Key("GSI1PK").eq(f"OWNER#{user.sub}")
         & Key("GSI1SK").begins_with("SESSION#"),
@@ -666,13 +669,9 @@ def get_dashboard_summary(
         _item_to_session(s) for s in sessions_raw
     ]
 
-    # Fetch emergency incidents for the caller
-    from app.schemas.incident import IncidentState
-    from app.services.incident_service import _item_to_incident
-
     incidents_raw, _ = query_paginated(
         table,
-        limit=10,
+        limit=25,
         IndexName="GSI1",
         KeyConditionExpression=Key("GSI1PK").eq(f"OWNER#{user.sub}")
         & Key("GSI1SK").begins_with("INCIDENT#"),
@@ -685,16 +684,89 @@ def get_dashboard_summary(
         if inc.state not in (IncidentState.RESOLVED, IncidentState.CANCELLED)
     ]
 
+    # Enrich profile cards with last check-in, safety status, and next scheduled check-in
+    for card in profile_cards:
+        pid = card.profile.profile_id
+        latest_sess = next((s for s in recent_checkins if s.profile_id == pid), None)
+        active_inc = next((i for i in active_incidents if i.profile_id == pid), None)
+        if latest_sess:
+            card.last_checkin_at = latest_sess.created_at
+            card.last_checkin_outcome = (
+                latest_sess.outcome.value
+                if latest_sess.outcome
+                else latest_sess.status.value
+            )
+        if active_inc:
+            card.current_safety_status = active_inc.state.value
+        elif latest_sess and latest_sess.outcome:
+            card.current_safety_status = latest_sess.outcome.value
+        else:
+            card.current_safety_status = "NO_DATA"
+
+        next_item = next((u for u in upcoming_checkins if u.profile_id == pid), None)
+        if next_item:
+            card.next_scheduled_checkin = f"Today {next_item.scheduled_time} ({next_item.timezone})"
+        elif card.checkin_enabled and card.preferred_times:
+            card.next_scheduled_checkin = f"Scheduled {card.preferred_times[0]}"
+
+    successful_checkins = sum(
+        1 for s in recent_checkins if s.outcome == CheckinOutcome.SAFE
+    )
+    missed_checkins = sum(
+        1 for s in recent_checkins if s.outcome == CheckinOutcome.NO_RESPONSE
+    )
+    completed_checkins = sum(1 for s in recent_checkins if s.outcome is not None)
+    total_checkins = len(recent_checkins)
+    completion_rate = (
+        round((successful_checkins / total_checkins) * 100, 1)
+        if total_checkins > 0
+        else 0.0
+    )
+
+    pending_acks = sum(
+        1
+        for inc in active_incidents
+        if inc.state
+        in (
+            IncidentState.CREATED,
+            IncidentState.CONTACTING_PRIMARY,
+            IncidentState.CONTACTING_SECONDARY,
+        )
+    )
+
+    ack_durations = [
+        (inc.acknowledged_at - inc.created_at).total_seconds()
+        for inc in all_incidents
+        if inc.acknowledged_at is not None
+    ]
+    avg_ack_seconds = (
+        round(sum(ack_durations) / len(ack_durations), 1)
+        if ack_durations
+        else None
+    )
+
     return DashboardSummaryResponse(
         metrics=DashboardMetrics(
+            total_profiles=len(profiles),
             people_monitored=len(active_profiles),
             todays_checkins=len(upcoming_checkins),
             active_emergency_incidents=len(active_incidents),
+            successful_checkins=successful_checkins,
+            pending_acknowledgements=pending_acks,
+        ),
+        analytics=DashboardAnalytics(
+            total_checkins=total_checkins,
+            completed_checkins=completed_checkins,
+            completion_rate_percent=completion_rate,
+            missed_checkins=missed_checkins,
+            average_acknowledgement_seconds=avg_ack_seconds,
+            total_emergency_incidents=len(all_incidents),
         ),
         recent_activity=recent_activity,
         upcoming_checkins=upcoming_checkins,
         recent_checkins=recent_checkins,
         active_incidents=active_incidents,
+        incident_history=all_incidents,
         profile_cards=profile_cards,
     )
 

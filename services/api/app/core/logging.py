@@ -18,7 +18,17 @@ class JsonLogFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
 
-        for key in ("request_id", "method", "path", "status_code", "duration_ms"):
+        for key in (
+            "request_id",
+            "method",
+            "path",
+            "status_code",
+            "duration_ms",
+            "incident_id",
+            "session_id",
+            "profile_id",
+            "owner_id",
+        ):
             val = getattr(record, key, None)
             if val is not None:
                 payload[key] = val
