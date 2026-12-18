@@ -369,6 +369,14 @@ export function devLogin(payload: {
   });
 }
 
+export function devSeedDemoAccounts(): Promise<{
+  accounts: { email: string; name: string; role: UserRole }[];
+}> {
+  return apiRequest("/api/v1/auth/dev/seed-demo-accounts", {
+    method: "POST",
+  });
+}
+
 export function fetchDashboardSummary(
   token: string,
   includeAll = false

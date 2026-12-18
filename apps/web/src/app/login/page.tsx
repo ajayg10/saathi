@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HeartHandshake, Lock } from "lucide-react";
+import { HeartHandshake, Lock, Sparkles } from "lucide-react";
+import { devSeedDemoAccounts } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,20 @@ export default function LoginPage() {
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async (demoEmail: string, demoPassword: string) => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await devSeedDemoAccounts();
+      await login(demoEmail, demoPassword);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo login failed.");
     } finally {
       setSubmitting(false);
     }
@@ -131,6 +146,50 @@ export default function LoginPage() {
                 Create a family account
               </Link>
             </p>
+
+            {authConfig?.mode !== "cognito" && (
+              <div className="mt-6 space-y-3 border-t border-[var(--border)] pt-5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  One-Click Judge Demo Access
+                </div>
+                <div className="grid gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      void handleDemoLogin("asha@saathi.demo", "SaathiDemo@123")
+                    }
+                  >
+                    Asha Sharma · FAMILY (Pre-seeded Elders)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      void handleDemoLogin("vikram@saathi.demo", "SaathiDemo@123")
+                    }
+                  >
+                    Vikram Mehta · FAMILY (Pre-seeded Elders)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      void handleDemoLogin("admin@saathi.demo", "SaathiAdmin@123")
+                    }
+                  >
+                    Platform Admin · ADMIN (All Families Oversight)
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
