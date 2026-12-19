@@ -1,5 +1,5 @@
-import { WinterToday } from "@/features/winter/winter-today";
+import Landing from "../../components/landing/Landing";
 
 export default function HomePage() {
-  return <WinterToday />;
+  return <Landing />;
 }
