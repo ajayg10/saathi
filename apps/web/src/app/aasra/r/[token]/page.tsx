@@ -30,7 +30,7 @@ export default function ReporterStatusPage() {
         <h1 className="text-2xl font-bold">Your report</h1>
         {data?.simulated && <SimulatedTag />}
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="text-bad-text">{error}</p>}
       {data && (
         <>
           <ol className="space-y-2">
@@ -39,7 +39,7 @@ export default function ReporterStatusPage() {
               return (
                 <li
                   key={step.stage}
-                  className={`flex items-center gap-3 rounded-lg border p-3 ${done ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"}`}
+                  className={`flex items-center gap-3 rounded-lg border p-3 ${done ? "border-ok-line bg-ok-fill font-semibold text-ok-text" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"}`}
                 >
                   <span aria-hidden="true">{done ? "✓" : "○"}</span>
                   {step.label}
@@ -49,11 +49,11 @@ export default function ReporterStatusPage() {
             })}
           </ol>
           {data.outcome && (
-            <p className="rounded-lg border border-[#D9A441] bg-[#FDF3E1] p-3 font-semibold text-[#7A4F00]">
+            <p className="rounded-lg border border-amber bg-warn-fill p-3 font-semibold text-warn-text">
               {OUTCOME_LABEL[data.outcome]}
             </p>
           )}
-          <section className="space-y-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+          <section className="space-y-1 rounded-2xl border-[1.6px] border-navy bg-white p-4 shadow-panel">
             <p>{data.message_en}</p>
             <p className="text-[var(--muted-foreground)]">{data.message_hi}</p>
             {data.shelter_name && <p className="font-semibold">Shelter: {data.shelter_name}</p>}

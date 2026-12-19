@@ -81,7 +81,7 @@ export default function ReportPage() {
             accept="image/jpeg,image/png,image/webp"
             capture="environment"
             onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm"
+            className="block w-full text-sm file:mr-3 file:mb-[3px] file:h-11 file:cursor-pointer file:rounded-md file:border-[1.6px] file:border-solid file:border-navy file:bg-white file:px-5 file:font-mono file:text-sm file:font-bold file:text-navy file:shadow-hard hover:file:shadow-hard-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky"
           />
         </label>
 

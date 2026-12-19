@@ -38,7 +38,7 @@ export function Countdown({ deadline }: { deadline?: number | null }) {
   }, []);
   if (!deadline) return null;
   const left = Math.round(deadline - now);
-  if (left <= 0) return <span className="font-semibold text-[#8C2A1C]">deadline passed</span>;
+  if (left <= 0) return <span className="font-semibold text-bad-text">deadline passed</span>;
   return (
     <span className="font-semibold tabular-nums">
       {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left
@@ -48,7 +48,7 @@ export function Countdown({ deadline }: { deadline?: number | null }) {
 
 export function SimulatedTag() {
   return (
-    <span className="rounded-full border border-dashed border-[var(--accent)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-strong)]">
+    <span className="rounded-full border border-dashed border-blue bg-ice px-2 py-0.5 font-mono text-xs font-bold text-navy">
       Simulated
     </span>
   );

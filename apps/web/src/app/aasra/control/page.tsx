@@ -89,10 +89,10 @@ function ControlRoom({ token }: { token: string }) {
         <h1 className="text-2xl font-bold">Aasra control room</h1>
         <div className="flex items-center gap-3 text-sm">
           <span>{wsLive ? "Live updates" : "Polling every 5 s"}</span>
-          <Link href="/aasra/shelters" className="font-semibold underline">Shelter capacity</Link>
+          <Link href="/aasra/shelters" className="font-semibold text-blue underline">Shelter capacity</Link>
         </div>
       </header>
-      {error && <p role="alert" className="font-semibold text-[#8C2A1C]">{error}</p>}
+      {error && <p role="alert" className="font-semibold text-bad-text">{error}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
         <section aria-label="Case queue" className="space-y-2">
@@ -103,7 +103,7 @@ function ControlRoom({ token }: { token: string }) {
               key={c.case_id}
               type="button"
               onClick={() => setSelected(c.case_id)}
-              className={`block w-full rounded-lg border p-3 text-left text-sm ${c.case_id === selected ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+              className={`block w-full rounded-lg border p-3 text-left text-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky ${c.case_id === selected ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
             >
               <span className="flex items-center justify-between gap-2">
                 <span className="font-bold">P{c.priority} · {STATUS_LABEL[c.status]}</span>
@@ -117,10 +117,10 @@ function ControlRoom({ token }: { token: string }) {
 
         <section className="space-y-4">
           <AasraMap points={points} onSelect={(id) => cases.some((c) => c.case_id === id) && setSelected(id)} className="h-96" />
-          <p className="text-xs text-[var(--muted-foreground)]">Red: cases · Teal: shelters (simulated) · Navy: vans (simulated)</p>
+          <p className="text-xs text-[var(--muted-foreground)]">Red: cases · Blue: shelters (simulated) · Navy: vans (simulated)</p>
 
           {detail && (
-            <section aria-label="Case details" className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <section aria-label="Case details" className="space-y-3 rounded-2xl border-[1.6px] border-navy bg-white p-4 shadow-panel">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">P{detail.priority} · {STATUS_LABEL[detail.status]}</h2>
                 <span className="flex items-center gap-2 text-sm">
@@ -187,7 +187,7 @@ function ControlRoom({ token }: { token: string }) {
           <ul className="grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
             {vans.map((v) => (
               <li key={v.van_id}>
-                <a href={`/aasra/crew/${v.crew_token}`} target="_blank" rel="noreferrer" className="underline">{v.name}</a> · {v.status}
+                <a href={`/aasra/crew/${v.crew_token}`} target="_blank" rel="noreferrer" className="text-blue underline">{v.name}</a> · {v.status}
               </li>
             ))}
           </ul>

@@ -1,17 +1,11 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
 import { SiteNav } from "@/components/site-nav";
+import { appFontVars } from "@/lib/fonts";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Aasra One — Winter safety, Saathi and Aasra",
+  title: "Solstice — Winter safety, Saathi and Aasra",
   description:
     "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
 };
@@ -22,11 +16,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={plusJakartaSans.variable}>
+    <html lang="en" className={appFontVars}>
       <body className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--foreground)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-navy focus:px-4 focus:py-2 focus:font-mono focus:text-sm focus:font-bold focus:text-frost"
         >
           Skip to main content
         </a>

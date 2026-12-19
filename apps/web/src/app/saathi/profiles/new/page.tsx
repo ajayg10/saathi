@@ -80,7 +80,7 @@ export default function NewProfilePage() {
                 {error && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] px-4 py-3 text-sm text-[#8B2618]"
+                    className="rounded-xl border border-bad-line bg-bad-fill px-4 py-3 text-sm text-bad-text"
                   >
                     {error}
                   </div>

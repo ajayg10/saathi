@@ -511,7 +511,7 @@ export default function ProfileDetailPage() {
                 </Button>
                 <Button
                   size="sm"
-                  className="bg-[#9E2A2B] text-white hover:bg-[#7F1D1D]"
+                  variant="destructive"
                   onClick={() => void handleTriggerSos()}
                 >
                   Trigger SOS
@@ -523,7 +523,7 @@ export default function ProfileDetailPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] px-4 py-3 text-sm text-[#8B2618]"
+              className="rounded-xl border border-bad-line bg-bad-fill px-4 py-3 text-sm text-bad-text"
             >
               {error}
             </div>
@@ -532,7 +532,7 @@ export default function ProfileDetailPage() {
           {notice && (
             <div
               role="status"
-              className="rounded-xl border border-[#B5D6D4] bg-[var(--accent-soft)] px-4 py-3 text-sm font-medium text-[var(--accent-strong)]"
+              className="rounded-xl border border-ok-line bg-ok-fill px-4 py-3 text-sm font-medium text-ok-text"
             >
               {notice}
             </div>
@@ -992,7 +992,7 @@ export default function ProfileDetailPage() {
                               <button
                                 type="button"
                                 onClick={() => handleRemoveTime(t)}
-                                className="ml-1 hover:text-[#8B2618]"
+                                className="ml-1 hover:text-bad-text"
                                 aria-label={`Remove ${t}`}
                               >
                                 ×
@@ -1015,7 +1015,7 @@ export default function ProfileDetailPage() {
                               key={d.id}
                               type="button"
                               onClick={() => toggleDay(d.id)}
-                              className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                              className={`rounded-lg border px-3.5 py-2 font-mono text-xs font-bold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky ${
                                 active
                                   ? "border-[var(--accent)] bg-[var(--accent)] text-white"
                                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
@@ -1121,7 +1121,7 @@ export default function ProfileDetailPage() {
                                   {sess.outcome && (
                                     <Badge
                                       variant={
-                                        sess.outcome === "SAFE" ? "default" : "warning"
+                                        sess.outcome === "SAFE" ? "success" : "warning"
                                       }
                                     >
                                       {sess.outcome}
