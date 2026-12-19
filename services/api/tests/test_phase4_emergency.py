@@ -190,11 +190,11 @@ def test_provider_failure_creates_manual_review_state(client: TestClient) -> Non
 
     with (
         patch(
-            "app.providers.voice.MockVoiceProvider.initiate_call",
+            "app.shared.providers.voice.MockVoiceProvider.initiate_call",
             side_effect=RuntimeError("Voice provider outage"),
         ),
         patch(
-            "app.providers.messaging.MockMessagingProvider.send_emergency_alert",
+            "app.shared.providers.messaging.MockMessagingProvider.send_emergency_alert",
             side_effect=RuntimeError("Messaging provider outage"),
         ),
     ):
@@ -248,3 +248,32 @@ def test_no_response_checkin_auto_triggers_incident(client: TestClient) -> None:
     assert incidents["count"] == 1
     assert incidents["items"][0]["trigger_type"] == "NO_RESPONSE_ESCALATION"
     assert incidents["items"][0]["state"] == "CONTACTING_PRIMARY"
+
+
+def test_twilio_call_and_press_one_acknowledges(client: TestClient, monkeypatch) -> None:
+    import base64
+    import hashlib
+    import hmac
+    from unittest.mock import MagicMock
+
+    for key, value in {"VOICE_PROVIDER": "twilio", "TWILIO_ACCOUNT_SID": "ACtest", "TWILIO_AUTH_TOKEN": "test-token",
+                       "TWILIO_FROM_NUMBER": "+15005550006", "PUBLIC_API_BASE_URL": "https://tunnel.test"}.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    headers, profile_id = _setup_profile_with_two_contacts(client)
+    twilio_reply = MagicMock(json=lambda: {"sid": "CAtest"}, is_error=False)
+    with patch("app.shared.providers.voice.httpx.post", return_value=twilio_reply) as call:
+        inc = client.post(f"/api/v1/profiles/{profile_id}/incidents/sos", headers=headers, json={"reason": "Twilio test"}).json()
+    assert call.call_args.kwargs["data"]["Url"].startswith("https://tunnel.test/api/v1/voice/twilio/twiml/")
+    assert any(e["action"] == "CALL_PLACED" for e in inc["timeline"])
+
+    def signed(path: str, form: dict) -> dict:
+        payload = "https://tunnel.test" + path + "".join(f"{k}{v}" for k, v in sorted(form.items()))
+        return {"X-Twilio-Signature": base64.b64encode(hmac.new(b"test-token", payload.encode(), hashlib.sha1).digest()).decode()}
+
+    query = f"/{inc['incident_id']}/x/forged-proof"
+    form = {"CallSid": "CAtest", "Digits": "1"}
+    assert "Press 1" in client.post("/api/v1/voice/twilio/twiml" + query, data={"CallSid": "CAtest"}, headers=signed("/api/v1/voice/twilio/twiml" + query, {"CallSid": "CAtest"})).text
+    assert client.post("/api/v1/voice/twilio/gather" + query, data=form, headers={"X-Twilio-Signature": "forged"}).status_code == 403
+    assert client.post("/api/v1/voice/twilio/gather" + query, data=form, headers=signed("/api/v1/voice/twilio/gather" + query, form)).status_code == 200
+    assert client.get(f"/api/v1/incidents/{inc['incident_id']}", headers=headers).json()["state"] == "ACKNOWLEDGED"

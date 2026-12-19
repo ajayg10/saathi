@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.config import Settings, get_settings
+from app.modules.aasra.services import demo as aasra_demo
 from app.core.security import (
     AuthenticatedUser,
     UserRole,
@@ -20,7 +21,7 @@ from app.schemas.auth import (
     DevRegisterRequest,
     UserResponse,
 )
-from app.services.saathi_service import hash_password, verify_password
+from app.modules.saathi.services.saathi_service import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -116,7 +117,7 @@ def seed_demo_accounts(settings: Settings = Depends(get_settings)) -> dict:
             detail="Demo account seeding is disabled when Cognito auth is active.",
         )
 
-    from app.services import saathi_service
+    from app.modules.saathi.services import saathi_service
 
     demo_specs = [
         ("asha@saathi.demo", "SaathiDemo@123", "Asha Sharma (Demo)", UserRole.FAMILY, True),
@@ -155,6 +156,7 @@ def seed_demo_accounts(settings: Settings = Depends(get_settings)) -> dict:
 
         accounts.append({"email": email_key, "name": name, "role": role.value})
 
+    aasra_demo.seed(table)
     return {"accounts": accounts}
 
 
@@ -190,54 +192,3 @@ def dev_login(
         access_token=token,
         user=UserResponse(sub=user.sub, email=user.email, name=user.name, role=user.role),
     )
-
-
-@router.post("/dev/seed-demo-accounts")
-def seed_demo_accounts(settings: Settings = Depends(get_settings)) -> dict:
-    """Idempotently create 3 demo accounts (2 FAMILY, 1 ADMIN) with sample data in dev mode."""
-    if settings.effective_auth_mode != "dev":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Demo account seeding is disabled when Cognito auth is active.",
-        )
-
-    from app.services import saathi_service
-
-    demo_specs = [
-        ("asha@saathi.demo", "SaathiDemo@123", "Asha Sharma (Demo)", UserRole.FAMILY, True),
-        ("vikram@saathi.demo", "SaathiDemo@123", "Vikram Mehta (Demo)", UserRole.FAMILY, True),
-        ("admin@saathi.demo", "SaathiAdmin@123", "Platform Admin (Demo)", UserRole.ADMIN, False),
-    ]
-
-    table = get_table(settings)
-    now = datetime.now(timezone.utc).isoformat()
-    accounts = []
-
-    for email_key, password, name, role, seed_profiles in demo_specs:
-        existing = table.get_item(Key={"PK": f"USER#{email_key}", "SK": "METADATA"}).get("Item")
-        if existing:
-            sub = existing["sub"]
-        else:
-            sub = str(uuid.uuid4())
-            table.put_item(
-                Item={
-                    "PK": f"USER#{email_key}",
-                    "SK": "METADATA",
-                    "GSI1PK": f"USER_SUB#{sub}",
-                    "GSI1SK": "METADATA",
-                    "entity_type": "USER",
-                    "sub": sub,
-                    "email": email_key,
-                    "name": name,
-                    "role": role.value,
-                    "password_hash": hash_password(password),
-                    "created_at": now,
-                }
-            )
-            if seed_profiles:
-                demo_user = AuthenticatedUser(sub=sub, email=email_key, name=name, role=role)
-                saathi_service.seed_demo_data(table, demo_user)
-
-        accounts.append({"email": email_key, "name": name, "role": role.value})
-
-    return {"accounts": accounts}

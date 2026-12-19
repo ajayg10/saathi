@@ -13,10 +13,10 @@ from moto import mock_aws
 
 from app.core.config import get_settings
 from app.main import app
-from app.providers.voice import ExotelVoiceProvider
-from app.schemas.profile import PreferredLanguage
-from app.schemas.voice_ai import ConversationTurn
-from app.services.bedrock_analyzer import analyze_conversation
+from app.shared.providers.voice import ExotelVoiceProvider
+from app.modules.saathi.schemas.profile import PreferredLanguage
+from app.modules.saathi.schemas.voice_ai import ConversationTurn
+from app.modules.saathi.services.bedrock_analyzer import analyze_conversation
 
 
 @pytest.fixture()
@@ -166,7 +166,7 @@ def test_bedrock_nova_validation_and_safety_overrides(monkeypatch) -> None:
     mock_bedrock = MagicMock()
     mock_bedrock.converse.return_value = low_conf_payload
 
-    with patch("app.services.bedrock_analyzer.boto3.client", return_value=mock_bedrock):
+    with patch("app.shared.bedrock.client.boto3.client", return_value=mock_bedrock):
         res, src = analyze_conversation(
             settings,
             [ConversationTurn(speaker="elder", text="hmm maybe")],
@@ -197,7 +197,7 @@ def test_bedrock_nova_validation_and_safety_overrides(monkeypatch) -> None:
         }
     }
     mock_bedrock.converse.return_value = safe_payload
-    with patch("app.services.bedrock_analyzer.boto3.client", return_value=mock_bedrock):
+    with patch("app.shared.bedrock.client.boto3.client", return_value=mock_bedrock):
         sos_res, _ = analyze_conversation(
             settings,
             [ConversationTurn(speaker="elder", text="9", dtmf="9")],
@@ -228,7 +228,7 @@ def test_exotel_provider_and_webhook_signature(client: TestClient, monkeypatch) 
     mock_resp.json.return_value = {"Call": {"Sid": "exotel-sid-999"}}
     mock_resp.raise_for_status.return_value = None
 
-    with patch("app.providers.voice.httpx.post", return_value=mock_resp):
+    with patch("app.shared.providers.voice.httpx.post", return_value=mock_resp):
         init_res = provider.initiate_call(
             session_id="sess-1",
             phone_number="+919876543210",

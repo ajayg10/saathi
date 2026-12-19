@@ -1,95 +1,121 @@
-# SAATHI — Elderly Safety & Emergency Response Platform
+# Aasra One
 
-**Phase 0: Foundation**
+One winter-safety platform for Indian cities, with a shared start screen and two services:
 
-SAATHI is an AI-powered elderly safety and emergency response platform. Phase 0 establishes the monorepo structure, accessible Next.js frontend shell, FastAPI backend service, Docker local development environment, and AWS SAM infrastructure definitions targeting `ap-south-1`.
+| Part | Route | Who uses it | What it does |
+| --- | --- | --- | --- |
+| **Winter Today** | `/` | Anyone | Today's temperature, tonight's low, fog, air quality and a plain verdict (Safe / Go out with care / Avoid), in English and Hindi, plus the closed-room angithi/heater warning at night |
+| **Saathi** | `/saathi/...` | Families, coordinators | Daily Hindi/English check-ins for elders living alone. No answer or a worrying answer escalates to family 1, then family 2 (now with a real phone call: press 1 to respond), then a coordinator |
+| **Aasra** | `/aasra/...` | Citizens, van crews, coordinators | Report a person sleeping out in the cold. Faces are blurred, AI or rules triage sets a priority, a shelter bed and the nearest van are reserved atomically, the crew must accept before a deadline or the job is reassigned, and the reporter sees closure |
 
-## Repository Structure
+Both services feed one real-time feed for coordinators. **All vans, shelters, demo elders and demo cases are simulated** and labelled so in the data and the UI. This project does not claim real rescues.
+
+## Architecture
 
 ```text
-saathi/
-├── apps/
-│   └── web/                # Next.js App Router + TypeScript + Tailwind CSS + shadcn/ui
-├── services/
-│   └── api/                # Python 3.12 + FastAPI + Mangum (AWS Lambda adapter)
-├── infrastructure/
-│   ├── template.yaml       # AWS SAM infrastructure definition (ap-south-1)
-│   └── samconfig.toml.example
-├── docs/
-│   └── architecture.md     # Phase 0 architecture & IaC rationale
-├── docker-compose.yml      # Local multi-service development environment
-└── .env.example            # Environment variable template (no real secrets)
+Next.js (apps/web) ──HTTPS──> API Gateway HTTP API ──> Lambda: FastAPI + Mangum (services/api)
+        │                                              ├── modules/saathi   (check-ins, incidents, voice)
+        └──WebSocket──> API Gateway WebSocket ──┐      ├── modules/aasra    (intake, triage, dispatch)
+                                                 │      ├── modules/winter   (Open-Meteo + safety rules)
+                                                 │      └── shared/          (providers, realtime, bedrock)
+Step Functions: check-in, emergency escalation, Aasra dispatch (one Lambda per step group)
+DynamoDB single table (PK/SK + GSI1, TTL) · S3 blurred photos (1-day expiry) · Bedrock Nova Lite
+Rekognition DetectFaces · Polly + Transcribe (browser voice) · Twilio (escalation calls) · Cognito
 ```
 
-## Prerequisites
+Modular monolith: one FastAPI app and one API Lambda, separate modules per service, separate state machines per workflow. Diagrams of both workflows are in [docs/architecture.md](docs/architecture.md).
 
-- **Node.js** 20+ (tested with v24) & **npm**
-- **Python** 3.11 / 3.12
-- **Docker Desktop** (for containerized local development)
-- **AWS SAM CLI** (for infrastructure validation and deployment)
+Everything runs locally with **no AWS account**: mock voice and messaging, Bedrock off (rules fallback), whole-image blur instead of Rekognition, moto for DynamoDB, and in-process workflows with a dev deadline loop instead of Step Functions. Real AWS services switch on only through environment variables set at deploy time.
 
-## Local Setup
+## Local run (Windows PowerShell)
 
-### 1. Environment Configuration
+Prerequisites: Node.js 20+, Python 3.12 or 3.13 (the official Windows installer, not MSYS2). Full checklist: [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md).
 
-Copy `.env.example` to `.env` at the repository root:
-
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
-### 2. Run Backend (FastAPI)
+Backend (first time):
 
-```bash
-cd services/api
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```powershell
+cd services\api; python -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-Verify endpoints:
-- `GET http://localhost:8000/health`
-- `GET http://localhost:8000/api/v1/status`
-- Interactive docs: `http://localhost:8000/docs`
+Terminal 1, local DynamoDB:
 
-Run backend tests:
-
-```bash
-cd services/api
-pytest
+```powershell
+cd services\api; .\.venv\Scripts\python.exe -m moto.server -H 127.0.0.1 -p 8001
 ```
 
-### 3. Run Frontend (Next.js)
+Terminal 2, API (loads the root `.env`):
 
-```bash
-cd apps/web
-npm install
-npm run dev
+```powershell
+cd services\api; .\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file ..\..\.env --host 127.0.0.1 --port 8000
 ```
 
-Open `http://localhost:3000` in your browser. The dashboard shell automatically queries `/health` and `/api/v1/status` from `NEXT_PUBLIC_API_URL`.
+Terminal 3, web app:
 
-### 4. Run with Docker Compose
-
-```bash
-docker compose up --build
+```powershell
+cd apps\web; npm install; npm run dev
 ```
 
-- Frontend: `http://localhost:3000`
-- Backend API: `http://localhost:8000`
+Open http://localhost:3000. Tests and build:
 
-### 5. Validate AWS Infrastructure (AWS SAM)
-
-```bash
-cd infrastructure
-sam validate --lint
+```powershell
+cd services\api; .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-## Phase 0 Scope
+```powershell
+cd apps\web; npm run build
+```
 
-Phase 0 intentionally **excludes** authentication flows, AI agents, telephony integration, and emergency escalation workflows. Those capabilities will be built on top of this foundation in subsequent phases.
+## Demo script (about 4 minutes)
+
+1. **Winter Today** (`/`): verdict for Delhi in English, switch to हिंदी, choose the demo scenario *Cold night*: cold-wave reasons, the angithi warning and links to Saathi and Aasra appear (badge: "Demo scenario (simulated)").
+2. **Saathi**: login → *Asha Sharma (demo)*. Open an elder, *Start Check-in*, press *NO_ANSWER* twice (max retries 1): an incident is created, Family 1 is contacted, and after the timeout Family 2 is contacted automatically. With Twilio configured, the family phone rings; pressing 1 acknowledges the incident live on the dashboard.
+3. **Simulated check-in**: tick *Cold night (demo)*, *Simulate check-in*: Saathi asks about the heater; send "बहुत ठंड लग रही है, हीटर खराब है" → NEEDS_ASSISTANCE. *Start voice check-in* speaks the questions (Polly in AWS, browser voice locally).
+4. **Aasra**: on a phone, `/aasra/report`: photo, location (or map pin), "elderly", note → status page.
+5. **Control room** (`/aasra/control`, login as *Platform Admin*): the case appears live with priority and reasons; open Van 1's crew link and do not accept; after 60 s the job moves to Van 2 on the map. Van 2: *Accept* → *Picked up* → *Reached shelter*. The reporter page shows *Safe at shelter*, and `/aasra/shelters` shows the bed counted.
+
+## Winter Today safety rules
+
+`GET /api/v1/winter/today?lat=&lon=` (public) combines Open-Meteo forecast and air-quality data (no API key) into a verdict: `SAFE`, `CAUTION` or `AVOID`, with reasons in English and Hindi.
+
+| Condition | Level |
+| --- | --- |
+| Tonight's low ≤ 2 °C (severe cold) | AVOID being out late (elders, people without shelter) |
+| Tonight's low ≤ 4 °C (cold-wave level) | CAUTION |
+| Feels-like ≤ 5 °C (wind chill) | CAUTION |
+| Visibility < 200 m (dense fog) / < 50 m | CAUTION for driving / AVOID driving |
+| US AQI 101–150 (sensitive groups) | Advice only, level unchanged |
+| US AQI 151–200 (unhealthy) | CAUTION |
+| US AQI 201–300 (very unhealthy) / > 300 (hazardous) | AVOID outdoor exercise / AVOID |
+
+The temperature thresholds mirror the IMD cold-wave criteria for the plains. The verdict is advisory only and is not an official IMD warning. From 6 PM to 8 AM, or when tonight's low is ≤ 10 °C, the page also shows the closed-room angithi/heater carbon-monoxide warning.
+
+When `DEMO_MODE=true` (default only in development), `?scenario=cold_night|dense_fog|severe_air` overlays fixed simulated readings for demos. Scenario responses are never cached and the page labels them "Demo scenario (simulated)".
+
+## Aasra priority and dispatch
+
+Priority = 30 + elderly 20 + child 20 + no blanket 15 + lying on the ground 10 + visible injury 15 + cold bonus from tonight's low (≤ 2 °C +20, ≤ 4 °C +15, ≤ 8 °C +8) + 5 between 11 PM and 5 AM, capped at 100. The AI only describes cues; it never decides allocation. Shelter type is respected (women alone → women or family shelters, children → family shelters). A bed hold and the van assignment are one DynamoDB transaction, so beds are never oversold.
+
+Privacy: the photo is processed in memory, faces are blurred (whole image locally), EXIF is stripped, only the blurred copy is stored, and it expires after 24 hours. The reporter's status page never shows the photo or the location.
+
+## Deploy
+
+See [docs/DEPLOY.md](docs/DEPLOY.md) (AWS SAM, ap-south-1) and the "AWS (teammate)" part of [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md).
+
+Cost note: the optional Exotel voice bridge (VPC, Application Load Balancer, ECS Fargate task) bills by the hour, roughly 25 USD per month even when idle. It is off by default (`DeployVoiceBridge=false`). Everything else is pay-per-request.
+
+## Repository map
+
+- `apps/web/` Next.js App Router: `app/` routes, `features/{winter,saathi,aasra}` components and API clients, `lib/http.ts` shared fetch wrapper.
+- `services/api/` FastAPI: `app/modules/{saathi,aasra,winter}`, `app/shared/{providers,realtime,bedrock}`, `app/core`, `app/db`.
+- `infrastructure/` SAM `template.yaml` and Step Functions definitions in `statemachine/`.
+- `docs/` architecture, deploy guide, setup checklist.
+
+## AI tools used
+
+- **Claude Code** (Anthropic): pair-programming for the restructure, the Aasra, Winter Today and Twilio code, tests, browser testing and these docs.
+- **Amazon Bedrock, Amazon Nova Lite**: in the product, for Saathi conversation intent analysis and Aasra photo/note triage, always with a deterministic rules fallback.
+- **Amazon Rekognition, Amazon Polly, Amazon Transcribe**: face detection for blurring, and speech for the browser voice check-in.

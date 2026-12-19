@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HeartHandshake, UserPlus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import type { UserRole } from "@/lib/api";
+import type { UserRole } from "@/lib/http";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +31,7 @@ export default function RegisterPage() {
 
   React.useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace("/saathi/dashboard");
     }
   }, [user, router]);
 
@@ -49,7 +49,7 @@ export default function RegisterPage() {
       if (result.requiresConfirmation) {
         setNeedsConfirmation(true);
       } else {
-        router.push("/dashboard");
+        router.push("/saathi/dashboard");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed.");
@@ -65,7 +65,7 @@ export default function RegisterPage() {
     try {
       await confirmRegistration(email.trim(), verificationCode.trim());
       await login(email.trim(), password);
-      router.push("/dashboard");
+      router.push("/saathi/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification failed.");
     } finally {

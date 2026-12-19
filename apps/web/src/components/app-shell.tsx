@@ -22,7 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="flex items-center gap-3">
+            <Link href="/saathi/dashboard" className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm">
                 <HeartHandshake className="h-5 w-5" aria-hidden="true" />
               </div>
@@ -38,9 +38,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <nav aria-label="Dashboard navigation" className="hidden items-center gap-2 sm:flex">
               <Link
-                href="/dashboard"
+                href="/saathi/dashboard"
                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  pathname === "/dashboard"
+                  pathname === "/saathi/dashboard"
                     ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                     : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                 }`}
@@ -49,9 +49,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Dashboard
               </Link>
               <Link
-                href="/profiles/new"
+                href="/saathi/profiles/new"
                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  pathname === "/profiles/new"
+                  pathname === "/saathi/profiles/new"
                     ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                     : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                 }`}

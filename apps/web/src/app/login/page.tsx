@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HeartHandshake, Lock, Sparkles } from "lucide-react";
-import { devSeedDemoAccounts } from "@/lib/api";
+import { devSeedDemoAccounts } from "@/lib/http";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export default function LoginPage() {
 
   React.useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace("/saathi/dashboard");
     }
   }, [user, router]);
 
@@ -36,7 +36,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.push("/dashboard");
+      router.push("/saathi/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
     } finally {
@@ -50,7 +50,7 @@ export default function LoginPage() {
     try {
       await devSeedDemoAccounts();
       await login(demoEmail, demoPassword);
-      router.push("/dashboard");
+      router.push("/saathi/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Demo login failed.");
     } finally {

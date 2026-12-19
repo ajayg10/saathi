@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from moto import mock_aws
 
 from app.core.config import get_settings
-from app.handlers.checkin_workflow import (
+from app.modules.saathi.handlers.checkin_workflow import (
     increment_attempt_handler,
     record_outcome_task_handler,
     scheduler_trigger_handler,

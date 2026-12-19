@@ -1,0 +1,385 @@
+{
+  "Comment": "Aasra dispatch: triage, reserve bed and van, wait for crew, reassign on timeout, close or escalate",
+  "StartAt": "Start",
+  "States": {
+    "Start": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.resume",
+          "IsPresent": true,
+          "Next": "Match"
+        }
+      ],
+      "Default": "Triage"
+    },
+    "Triage": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "triage",
+          "case_id.$": "$.case_id",
+          "ack_timeout.$": "$.ack_timeout"
+        }
+      },
+      "ResultSelector": {
+        "case_id.$": "$.Payload.case_id",
+        "status.$": "$.Payload.status",
+        "ack_timeout.$": "$.Payload.ack_timeout"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "Match"
+    },
+    "Match": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "match",
+          "case_id.$": "$.case_id",
+          "ack_timeout.$": "$.ack_timeout"
+        }
+      },
+      "ResultSelector": {
+        "case_id.$": "$.Payload.case_id",
+        "status.$": "$.Payload.status",
+        "ack_timeout.$": "$.Payload.ack_timeout"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "RouteByStatus"
+    },
+    "RouteByStatus": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.status",
+          "StringEquals": "ASSIGNED",
+          "Next": "WaitForCrewAck"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "ACCEPTED",
+          "Next": "WaitForPickup"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "PICKED_UP",
+          "Next": "WaitForPickup"
+        }
+      ],
+      "Default": "Done"
+    },
+    "WaitForCrewAck": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "store_token",
+          "wait": "ack",
+          "case_id.$": "$.case_id",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "ResultPath": "$.crew",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.Timeout",
+            "Reassign"
+          ],
+          "ResultPath": "$.timeout",
+          "Next": "ReleaseAndReassign"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "WaitForPickup",
+      "TimeoutSecondsPath": "$.ack_timeout"
+    },
+    "ReleaseAndReassign": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "reassign",
+          "case_id.$": "$.case_id",
+          "ack_timeout.$": "$.ack_timeout"
+        }
+      },
+      "ResultSelector": {
+        "case_id.$": "$.Payload.case_id",
+        "status.$": "$.Payload.status",
+        "ack_timeout.$": "$.Payload.ack_timeout"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "AfterReassign"
+    },
+    "AfterReassign": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.status",
+          "StringEquals": "ASSIGNED",
+          "Next": "WaitForCrewAck"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "ACCEPTED",
+          "Next": "WaitForPickup"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "PICKED_UP",
+          "Next": "WaitForPickup"
+        }
+      ],
+      "Default": "Done"
+    },
+    "WaitForPickup": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "store_token",
+          "wait": "pickup",
+          "case_id.$": "$.case_id",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "ResultPath": "$.crew",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.Timeout"
+          ],
+          "ResultPath": "$.timeout",
+          "Next": "EscalateToCoordinator"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "Close",
+      "TimeoutSeconds": 2700
+    },
+    "Close": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.crew.action",
+          "StringEquals": "DECLINED",
+          "Next": "WaitBeforeRecheck"
+        }
+      ],
+      "Default": "Done"
+    },
+    "WaitBeforeRecheck": {
+      "Type": "Wait",
+      "Seconds": 7200,
+      "Next": "RecheckDue"
+    },
+    "RecheckDue": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "recheck",
+          "case_id.$": "$.case_id",
+          "ack_timeout.$": "$.ack_timeout"
+        }
+      },
+      "ResultSelector": {
+        "case_id.$": "$.Payload.case_id",
+        "status.$": "$.Payload.status",
+        "ack_timeout.$": "$.Payload.ack_timeout"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "Done"
+    },
+    "EscalateToCoordinator": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AasraDispatchFunctionArn}",
+        "Payload": {
+          "step": "pickup_timeout",
+          "case_id.$": "$.case_id",
+          "ack_timeout.$": "$.ack_timeout"
+        }
+      },
+      "ResultSelector": {
+        "case_id.$": "$.Payload.case_id",
+        "status.$": "$.Payload.status",
+        "ack_timeout.$": "$.Payload.ack_timeout"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SendToDlq"
+        }
+      ],
+      "Next": "Done"
+    },
+    "SendToDlq": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sqs:sendMessage",
+      "Parameters": {
+        "QueueUrl": "${AasraDlqUrl}",
+        "MessageBody": {
+          "case_id.$": "$.case_id",
+          "error.$": "$.error"
+        }
+      },
+      "Next": "Failed"
+    },
+    "Failed": {
+      "Type": "Fail",
+      "Error": "AasraDispatchFailed"
+    },
+    "Done": {
+      "Type": "Succeed"
+    }
+  }
+}

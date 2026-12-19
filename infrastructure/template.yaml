@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  SAATHI - AI-Powered Elderly Safety & Emergency Response Platform (Phase 0 Foundation).
+  Aasra One - Winter Today, Saathi elder check-ins and Aasra cold-night rescue.
   Target Region: ap-south-1 (Mumbai).
 
 Parameters:
@@ -28,6 +28,63 @@ Parameters:
     Type: String
     Default: "apac.amazon.nova-lite-v1:0"
     Description: Amazon Bedrock Nova model or inference profile ID.
+
+  BedrockFoundationModelId:
+    Type: String
+    Default: "amazon.nova-lite-v1:0"
+    Description: Foundation model behind the inference profile (for least-privilege IAM).
+
+  DeployVoiceBridge:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Create the always-on Exotel voice bridge (VPC, ALB, ECS Fargate).
+
+  DemoMode:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Enable demo seed/reset endpoints and Winter Today demo scenarios.
+
+  AasraAckTimeoutSeconds:
+    Type: Number
+    Default: 300
+    Description: Seconds a van crew has to accept a job before reassignment.
+
+  RouteCalculatorName:
+    Type: String
+    Default: ""
+    Description: Optional Amazon Location route calculator name for road distances.
+
+  VoiceProvider:
+    Type: String
+    Default: mock
+    AllowedValues: [mock, twilio, exotel]
+    Description: Escalation phone calls provider.
+
+  TwilioAccountSid:
+    Type: String
+    Default: ""
+    NoEcho: true
+
+  TwilioAuthToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+
+  TwilioFromNumber:
+    Type: String
+    Default: ""
+    NoEcho: true
+
+  DemoFamilyPhone:
+    Type: String
+    Default: ""
+    NoEcho: true
+
+Conditions:
+  DeployVoiceBridgeCondition: !Equals [!Ref DeployVoiceBridge, "true"]
+  HasRouteCalculator: !Not [!Equals [!Ref RouteCalculatorName, ""]]
 
 Globals:
   Function:
@@ -74,6 +131,7 @@ Resources:
           - Content-Type
           - Authorization
           - X-Request-ID
+          - Idempotency-Key
         AllowMethods:
           - GET
           - POST
@@ -103,7 +161,9 @@ Resources:
       FunctionName: !Sub "saathi-${Environment}-api"
       CodeUri: ../services/api/
       Handler: app.main.handler
-      Description: SAATHI Phase 0 FastAPI service via Mangum
+      Description: Aasra One FastAPI service (Saathi, Aasra, Winter Today) via Mangum
+      Timeout: 29
+      MemorySize: 512
       LoggingConfig:
         LogGroup: !Ref ApiLambdaLogGroup
       Environment:
@@ -119,7 +179,7 @@ Resources:
           COGNITO_USER_POOL_ID: !Ref SaathiUserPool
           COGNITO_APP_CLIENT_ID: !Ref SaathiUserPoolClient
           AUTH_MODE: cognito
-          VOICE_PROVIDER: mock
+          VOICE_PROVIDER: !Ref VoiceProvider
           CHECKIN_STATE_MACHINE_ARN: !Ref SaathiCheckinStateMachine
           SCHEDULER_TARGET_LAMBDA_ARN: !GetAtt SaathiSchedulerTriggerFunction.Arn
           SCHEDULER_ROLE_ARN: !GetAtt SaathiSchedulerExecutionRole.Arn
@@ -128,13 +188,25 @@ Resources:
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_ENABLED: "true"
           STORE_RAW_AUDIO: "false"
-          VOICE_BRIDGE_WS_URL: !Sub "ws://${VoiceBridgeAlb.DNSName}/ws/exotel"
+          VOICE_BRIDGE_WS_URL: !If [DeployVoiceBridgeCondition, !Sub "ws://${VoiceBridgeAlb.DNSName}/ws/exotel", ""]
           EMERGENCY_STATE_MACHINE_ARN: !Ref SaathiEmergencyStateMachine
           EMERGENCY_DLQ_URL: !Ref EmergencyWorkflowDlq
           MESSAGING_PROVIDER: mock
           ESCALATE_ON_NO_RESPONSE: "true"
           WEBSOCKET_API_ENDPOINT: !Sub "https://${SaathiWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
           METRICS_NAMESPACE: SAATHI/Platform
+          AASRA_STATE_MACHINE_ARN: !Ref AasraDispatchStateMachine
+          AASRA_MEDIA_BUCKET: !Ref AasraMediaBucket
+          AASRA_ACK_TIMEOUT_SECONDS: !Ref AasraAckTimeoutSeconds
+          AASRA_ROUTE_CALCULATOR_NAME: !Ref RouteCalculatorName
+          VOICE_TEMP_BUCKET: !Ref AasraMediaBucket
+          BROWSER_VOICE_ENABLED: "true"
+          DEMO_MODE: !Ref DemoMode
+          TWILIO_ACCOUNT_SID: !Ref TwilioAccountSid
+          TWILIO_AUTH_TOKEN: !Ref TwilioAuthToken
+          TWILIO_FROM_NUMBER: !Ref TwilioFromNumber
+          DEMO_FAMILY_PHONE: !Ref DemoFamilyPhone
+          PUBLIC_API_BASE_URL: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SaathiCoreTable
@@ -146,16 +218,26 @@ Resources:
             - Effect: Allow
               Action:
                 - states:StartExecution
+              Resource:
+                - !Ref SaathiCheckinStateMachine
+                - !Ref SaathiEmergencyStateMachine
+                - !Ref AasraDispatchStateMachine
+            - Effect: Allow
+              Action:
                 - states:StopExecution
                 - states:GetExecutionHistory
+              Resource: !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:saathi-${Environment}-*:*"
+            - Effect: Allow
+              Action:
                 - states:SendTaskSuccess
+                - states:SendTaskFailure
               Resource: "*"
             - Effect: Allow
               Action:
                 - scheduler:CreateSchedule
                 - scheduler:UpdateSchedule
                 - scheduler:DeleteSchedule
-              Resource: "*"
+              Resource: !Sub "arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/saathi-${Environment}-checkin-*"
             - Effect: Allow
               Action:
                 - iam:PassRole
@@ -164,7 +246,31 @@ Resources:
               Action:
                 - bedrock:InvokeModel
                 - bedrock:InvokeModelWithResponseStream
+              Resource:
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}"
+                - !Sub "arn:aws:bedrock:*::foundation-model/${BedrockFoundationModelId}"
+            - Effect: Allow
+              Action:
+                - rekognition:DetectFaces
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+              Resource: !Sub "${AasraMediaBucket.Arn}/aasra/*"
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+                - s3:DeleteObject
+              Resource: !Sub "${AasraMediaBucket.Arn}/voice-tmp/*"
+            - !If
+              - HasRouteCalculator
+              - Effect: Allow
+                Action:
+                  - geo:CalculateRouteMatrix
+                Resource: !Sub "arn:aws:geo:${AWS::Region}:${AWS::AccountId}:route-calculator/${RouteCalculatorName}"
+              - !Ref AWS::NoValue
             - Effect: Allow
               Action:
                 - sqs:SendMessage
@@ -179,6 +285,16 @@ Resources:
               Action:
                 - cloudwatch:PutMetricData
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+                - transcribe:DeleteTranscriptionJob
+              Resource: !Sub "arn:aws:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/saathi-*"
       Events:
         HealthCheck:
           Type: HttpApi
@@ -215,6 +331,36 @@ Resources:
           Properties:
             ApiId: !Ref SaathiHttpApi
             Path: /api/v1/voice/conversation/step
+            Method: POST
+        AasraReportCreate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/aasra/reports
+            Method: POST
+        AasraReporterStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/aasra/r/{token}
+            Method: GET
+        AasraCrew:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/aasra/crew/{proxy+}
+            Method: ANY
+        WinterToday:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/winter/{proxy+}
+            Method: GET
+        TwilioWebhooks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/voice/twilio/{proxy+}
             Method: POST
         ApiV1ProtectedProxy:
           Type: HttpApi
@@ -257,6 +403,9 @@ Resources:
         PointInTimeRecoveryEnabled: true
       SSESpecification:
         SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: PK
           AttributeType: S
@@ -359,7 +508,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-checkin-initiate"
       CodeUri: ../services/api/
-      Handler: app.handlers.checkin_workflow.initiate_call_task_handler
+      Handler: app.modules.saathi.handlers.checkin_workflow.initiate_call_task_handler
       Description: Initiates outbound VoiceProvider call and stores Step Functions task token
       Environment:
         Variables:
@@ -377,7 +526,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-checkin-increment"
       CodeUri: ../services/api/
-      Handler: app.handlers.checkin_workflow.increment_attempt_handler
+      Handler: app.modules.saathi.handlers.checkin_workflow.increment_attempt_handler
       Description: Increments retry attempt counter for Step Functions check-in loop
 
   SaathiRecordOutcomeFunction:
@@ -385,7 +534,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-checkin-outcome"
       CodeUri: ../services/api/
-      Handler: app.handlers.checkin_workflow.record_outcome_task_handler
+      Handler: app.modules.saathi.handlers.checkin_workflow.record_outcome_task_handler
       Description: Records final check-in outcome in DynamoDB
       Environment:
         Variables:
@@ -429,7 +578,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-scheduler-trigger"
       CodeUri: ../services/api/
-      Handler: app.handlers.checkin_workflow.scheduler_trigger_handler
+      Handler: app.modules.saathi.handlers.checkin_workflow.scheduler_trigger_handler
       Description: EventBridge Scheduler target that validates schedule and starts Step Functions
       Environment:
         Variables:
@@ -470,6 +619,7 @@ Resources:
   # Phase 3: ECS Fargate WebSocket Voice Bridge behind Application Load Balancer
   # ---------------------------------------------------------------------------
   VoiceBridgeVpc:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::VPC
     Properties:
       CidrBlock: 10.20.0.0/16
@@ -480,15 +630,18 @@ Resources:
           Value: !Sub "saathi-${Environment}-voice-vpc"
 
   VoiceBridgeIgw:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::InternetGateway
 
   VoiceBridgeIgwAttachment:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::VPCGatewayAttachment
     Properties:
       VpcId: !Ref VoiceBridgeVpc
       InternetGatewayId: !Ref VoiceBridgeIgw
 
   VoiceBridgeSubnetA:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VoiceBridgeVpc
@@ -497,6 +650,7 @@ Resources:
       MapPublicIpOnLaunch: true
 
   VoiceBridgeSubnetB:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref VoiceBridgeVpc
@@ -505,11 +659,13 @@ Resources:
       MapPublicIpOnLaunch: true
 
   VoiceBridgeRouteTable:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::RouteTable
     Properties:
       VpcId: !Ref VoiceBridgeVpc
 
   VoiceBridgePublicRoute:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::Route
     DependsOn: VoiceBridgeIgwAttachment
     Properties:
@@ -518,18 +674,21 @@ Resources:
       GatewayId: !Ref VoiceBridgeIgw
 
   VoiceBridgeSubnetARouteAssoc:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
       SubnetId: !Ref VoiceBridgeSubnetA
       RouteTableId: !Ref VoiceBridgeRouteTable
 
   VoiceBridgeSubnetBRouteAssoc:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
       SubnetId: !Ref VoiceBridgeSubnetB
       RouteTableId: !Ref VoiceBridgeRouteTable
 
   VoiceBridgeAlbSg:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: Allow HTTP/WebSocket traffic to Voice Bridge ALB
@@ -541,6 +700,7 @@ Resources:
           CidrIp: 0.0.0.0/0
 
   VoiceBridgeTaskSg:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: Allow ALB traffic to ECS Fargate Voice Bridge tasks
@@ -552,6 +712,7 @@ Resources:
           SourceSecurityGroupId: !Ref VoiceBridgeAlbSg
 
   VoiceBridgeAlb:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
       Name: !Sub "saathi-${Environment}-voice-alb"
@@ -564,6 +725,7 @@ Resources:
         - !Ref VoiceBridgeAlbSg
 
   VoiceBridgeTargetGroup:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
       Name: !Sub "saathi-${Environment}-voice-tg"
@@ -575,6 +737,7 @@ Resources:
       HealthCheckIntervalSeconds: 30
 
   VoiceBridgeListener:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
       LoadBalancerArn: !Ref VoiceBridgeAlb
@@ -585,17 +748,20 @@ Resources:
           TargetGroupArn: !Ref VoiceBridgeTargetGroup
 
   VoiceBridgeCluster:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ECS::Cluster
     Properties:
       ClusterName: !Sub "saathi-${Environment}-voice-cluster"
 
   VoiceBridgeLogGroup:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub "/ecs/saathi-${Environment}-voice-bridge"
       RetentionInDays: 30
 
   VoiceBridgeTaskExecutionRole:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -609,6 +775,7 @@ Resources:
         - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 
   VoiceBridgeTaskDefinition:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ECS::TaskDefinition
     Properties:
       Family: !Sub "saathi-${Environment}-voice-bridge"
@@ -635,6 +802,7 @@ Resources:
               awslogs-stream-prefix: voice-bridge
 
   VoiceBridgeService:
+    Condition: DeployVoiceBridgeCondition
     Type: AWS::ECS::Service
     DependsOn: VoiceBridgeListener
     Properties:
@@ -682,7 +850,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-emergency-contact"
       CodeUri: ../services/api/
-      Handler: app.handlers.emergency_workflow.contact_and_wait_handler
+      Handler: app.modules.saathi.handlers.emergency_workflow.contact_and_wait_handler
       Description: Contacts priority emergency recipient via Voice + Messaging and awaits ack
       DeadLetterQueue:
         Type: SQS
@@ -693,9 +861,14 @@ Resources:
           LOG_LEVEL: INFO
           LOG_FORMAT: json
           DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
-          VOICE_PROVIDER: mock
+          VOICE_PROVIDER: !Ref VoiceProvider
           MESSAGING_PROVIDER: mock
           EMERGENCY_DLQ_URL: !Ref EmergencyWorkflowDlq
+          TWILIO_ACCOUNT_SID: !Ref TwilioAccountSid
+          TWILIO_AUTH_TOKEN: !Ref TwilioAuthToken
+          TWILIO_FROM_NUMBER: !Ref TwilioFromNumber
+          DEMO_FAMILY_PHONE: !Ref DemoFamilyPhone
+          PUBLIC_API_BASE_URL: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SaathiCoreTable
@@ -707,7 +880,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-emergency-advance"
       CodeUri: ../services/api/
-      Handler: app.handlers.emergency_workflow.advance_contact_index_handler
+      Handler: app.modules.saathi.handlers.emergency_workflow.advance_contact_index_handler
       Description: Advances contact_index for secondary emergency escalation
 
   SaathiMarkManualReviewFunction:
@@ -715,7 +888,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-emergency-manual-review"
       CodeUri: ../services/api/
-      Handler: app.handlers.emergency_workflow.mark_manual_review_handler
+      Handler: app.modules.saathi.handlers.emergency_workflow.mark_manual_review_handler
       Description: Marks unacknowledged/exhausted emergency incident for manual review
       Environment:
         Variables:
@@ -772,7 +945,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-ws-connect"
       CodeUri: ../services/api/
-      Handler: app.handlers.websocket.connect_handler
+      Handler: app.shared.realtime.websocket.connect_handler
       Environment:
         Variables:
           APP_ENV: !Ref Environment
@@ -789,7 +962,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-ws-disconnect"
       CodeUri: ../services/api/
-      Handler: app.handlers.websocket.disconnect_handler
+      Handler: app.shared.realtime.websocket.disconnect_handler
       Environment:
         Variables:
           APP_ENV: !Ref Environment
@@ -803,7 +976,7 @@ Resources:
     Properties:
       FunctionName: !Sub "saathi-${Environment}-ws-default"
       CodeUri: ../services/api/
-      Handler: app.handlers.websocket.default_handler
+      Handler: app.shared.realtime.websocket.default_handler
 
   WsConnectIntegration:
     Type: AWS::ApiGatewayV2::Integration
@@ -916,6 +1089,137 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 
+  AasraMediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireBlurredPhotos
+            Status: Enabled
+            Prefix: aasra/blurred/
+            ExpirationInDays: 1
+          - Id: ExpireVoiceTemp
+            Status: Enabled
+            Prefix: voice-tmp/
+            ExpirationInDays: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET]
+            AllowedOrigins: [!Ref CorsAllowOrigin]
+            AllowedHeaders: ["*"]
+            MaxAge: 300
+
+  AasraDispatchDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "saathi-${Environment}-aasra-dispatch-dlq"
+      MessageRetentionPeriod: 1209600
+
+  AasraStateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/saathi-${Environment}-aasra-dispatch"
+      RetentionInDays: 30
+
+  AasraDispatchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "saathi-${Environment}-aasra-dispatch"
+      CodeUri: ../services/api/
+      Handler: app.modules.aasra.handlers.dispatch.handler
+      Description: Aasra dispatch steps (triage, match, store token, reassign, pickup timeout, re-check)
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          APP_ENV: !Ref Environment
+          LOG_LEVEL: INFO
+          LOG_FORMAT: json
+          DYNAMODB_TABLE_NAME: !Ref SaathiCoreTable
+          BEDROCK_REGION: !Ref AWS::Region
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_ENABLED: "true"
+          AASRA_MEDIA_BUCKET: !Ref AasraMediaBucket
+          AASRA_ACK_TIMEOUT_SECONDS: !Ref AasraAckTimeoutSeconds
+          AASRA_ROUTE_CALCULATOR_NAME: !Ref RouteCalculatorName
+          DEMO_MODE: !Ref DemoMode
+          WEBSOCKET_API_ENDPOINT: !Sub "https://${SaathiWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SaathiCoreTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}"
+                - !Sub "arn:aws:bedrock:*::foundation-model/${BedrockFoundationModelId}"
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource: !Sub "${AasraMediaBucket.Arn}/aasra/*"
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SaathiWebSocketApi}/*"
+            - !If
+              - HasRouteCalculator
+              - Effect: Allow
+                Action:
+                  - geo:CalculateRouteMatrix
+                Resource: !Sub "arn:aws:geo:${AWS::Region}:${AWS::AccountId}:route-calculator/${RouteCalculatorName}"
+              - !Ref AWS::NoValue
+
+  AasraDispatchStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "saathi-${Environment}-aasra-dispatch"
+      Type: STANDARD
+      DefinitionUri: statemachine/aasra_dispatch.asl.json
+      DefinitionSubstitutions:
+        AasraDispatchFunctionArn: !GetAtt AasraDispatchFunction.Arn
+        AasraDlqUrl: !Ref AasraDispatchDlq
+      Tracing:
+        Enabled: true
+      Logging:
+        Level: ERROR
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt AasraStateMachineLogGroup.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AasraDispatchFunction
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt AasraDispatchDlq.QueueName
+        - CloudWatchLogsFullAccess
+
+  AasraStateMachineFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "saathi-${Environment}-aasra-sfn-failed"
+      AlarmDescription: Alerts when an Aasra dispatch Step Functions execution fails.
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref AasraDispatchStateMachine
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
   ProviderErrorAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -956,6 +1260,7 @@ Outputs:
     Description: IAM Role ARN assumed by EventBridge Scheduler
     Value: !GetAtt SaathiSchedulerExecutionRole.Arn
   VoiceBridgeAlbDns:
+    Condition: DeployVoiceBridgeCondition
     Description: Application Load Balancer DNS for ECS Fargate WebSocket Voice Bridge
     Value: !GetAtt VoiceBridgeAlb.DNSName
   EmergencyStateMachineArn:
@@ -964,6 +1269,12 @@ Outputs:
   EmergencyDlqUrl:
     Description: SQS Dead-Letter Queue URL for failed emergency workflows
     Value: !Ref EmergencyWorkflowDlq
+  AasraStateMachineArn:
+    Description: Step Functions state machine ARN for Aasra dispatch
+    Value: !Ref AasraDispatchStateMachine
+  AasraMediaBucketName:
+    Description: S3 bucket for blurred Aasra photos and temporary voice uploads
+    Value: !Ref AasraMediaBucket
   WebSocketApiUrl:
     Description: WebSocket API URL for real-time dashboard updates
     Value: !Sub "wss://${SaathiWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"

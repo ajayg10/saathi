@@ -1,0 +1,38 @@
+[
+ {
+  "id": "V1",
+  "name": "Van 1 (simulated), based at ITO",
+  "lat": 28.628,
+  "lon": 77.241
+ },
+ {
+  "id": "V2",
+  "name": "Van 2 (simulated), based at Kashmere Gate",
+  "lat": 28.667,
+  "lon": 77.228
+ },
+ {
+  "id": "V3",
+  "name": "Van 3 (simulated), based at Saket",
+  "lat": 28.524,
+  "lon": 77.206
+ },
+ {
+  "id": "V4",
+  "name": "Van 4 (simulated), based at Janakpuri",
+  "lat": 28.621,
+  "lon": 77.082
+ },
+ {
+  "id": "V5",
+  "name": "Van 5 (simulated), based at Laxmi Nagar",
+  "lat": 28.63,
+  "lon": 77.277
+ },
+ {
+  "id": "V6",
+  "name": "Van 6 (simulated), based at Model Town",
+  "lat": 28.716,
+  "lon": 77.19
+ }
+]

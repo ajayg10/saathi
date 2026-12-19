@@ -9,7 +9,8 @@ from moto import mock_aws
 from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import get_settings
-from app.handlers.websocket import connect_handler, default_handler, disconnect_handler
+from app.shared.realtime.realtime_service import publish_realtime_event
+from app.shared.realtime.websocket import connect_handler, default_handler, disconnect_handler
 from app.main import app
 
 
@@ -126,6 +127,17 @@ def test_websocket_rejects_unauthorized_and_streams_authorized_events(
         ev2 = ws.receive_json()
         assert ev2["event_type"] == "INCIDENT_UPDATED"
         assert ev2["detail"]["state"] == "ACKNOWLEDGED"
+
+        admin_token = client.post(
+            "/api/v1/auth/dev/register",
+            json={"email": "rt_admin@example.com", "password": "StrongPassword123!", "name": "Coordinator", "role": "ADMIN"},
+        ).json()["access_token"]
+        with client.websocket_connect(f"/api/v1/ws/dashboard?token={admin_token}") as admin_ws:
+            admin_ws.receive_json()
+            publish_realtime_event(get_settings(), owner_id="aasra", event_type="AASRA_CASE_UPDATED", entity_id="case-1")
+            assert admin_ws.receive_json()["event_type"] == "AASRA_CASE_UPDATED"
+            client.post(f"/api/v1/incidents/{inc['incident_id']}/resolve", headers=headers_a, json={"resolution_note": "Done"})
+            assert ws.receive_json()["detail"]["state"] == "RESOLVED"
 
 
 def test_dashboard_analytics_and_ws_lambda_handlers(client: TestClient) -> None:

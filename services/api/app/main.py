@@ -1,6 +1,8 @@
 """FastAPI application entrypoint and AWS Lambda Mangum handler."""
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 import time
 import uuid
 from datetime import datetime, timezone
@@ -12,12 +14,36 @@ from mangum import Mangum
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.db.dynamodb import ensure_local_table_exists
+from app.db.dynamodb import ensure_local_table_exists, get_table
+from app.modules.aasra.services.dispatch import tick_deadlines as aasra_tick
+from app.modules.saathi.services.incident_service import tick_escalations as saathi_tick
 from app.schemas.system import HealthResponse
 
 settings = get_settings()
 configure_logging(log_level=settings.log_level, log_format=settings.log_format)
 logger = logging.getLogger("saathi.api")
+
+
+DEADLINE_TICKS = (aasra_tick, saathi_tick)
+
+
+async def _deadline_loop() -> None:
+    while True:
+        await asyncio.sleep(5)
+        for tick in DEADLINE_TICKS:
+            try:
+                await asyncio.to_thread(tick, get_table(settings), settings)
+            except Exception:
+                logger.exception("Deadline tick failed")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    local = settings.app_env.lower() == "development" and settings.dynamodb_endpoint_url
+    task = asyncio.create_task(_deadline_loop()) if local else None
+    yield
+    if task:
+        task.cancel()
 
 
 def create_app() -> FastAPI:
@@ -28,6 +54,7 @@ def create_app() -> FastAPI:
         description="SAATHI Elderly Safety & Emergency Response Platform — Phase 1 API",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     ensure_local_table_exists(settings)
