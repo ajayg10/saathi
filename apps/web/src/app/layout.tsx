@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
+import { SiteNav } from "@/components/site-nav";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -10,9 +11,9 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "SAATHI — Elderly Safety & Emergency Response Platform",
+  title: "Aasra One — Winter safety, Saathi and Aasra",
   description:
-    "Calm, reliable, AI-powered elderly safety and emergency response foundation.",
+    "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
 };
 
 export default function RootLayout({
@@ -29,7 +30,10 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <SiteNav />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );
