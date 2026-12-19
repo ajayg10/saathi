@@ -15,7 +15,7 @@ import {
   type AuthConfigResponse,
   type UserResponse,
   type UserRole,
-} from "@/lib/api";
+} from "@/lib/http";
 
 const TOKEN_STORAGE_KEY = "saathi_access_token";
 
