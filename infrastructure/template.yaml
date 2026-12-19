@@ -374,6 +374,12 @@ Resources:
             Method: ANY
             Auth:
               Authorizer: CognitoAuthorizer
+        ApiV1OptionsProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaathiHttpApi
+            Path: /api/v1/{proxy+}
+            Method: OPTIONS
 
   # ---------------------------------------------------------------------------
   # CloudWatch Alarm (Lambda Errors)
