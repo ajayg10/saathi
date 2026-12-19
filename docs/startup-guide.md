@@ -43,8 +43,8 @@ This starts:
    ```powershell
    cd services\api
    python -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   .\.venv\Scripts\python.exe -m pip install "moto[server]>=5.0.0,<6.0.0"
+   .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+
    ```
 
 2. **Terminal 1 — Start Local DynamoDB (`moto.server`)**:
