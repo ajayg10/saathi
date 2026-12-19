@@ -1,10 +1,10 @@
 """Application settings loaded from environment variables."""
 
 from functools import lru_cache
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO", description="Root log level")
     log_format: str = Field(default="json", description="Log output format: json or text")
 
-    cors_origins: List[str] = Field(
+    cors_origins: Annotated[List[str], NoDecode] = Field(
         default=["http://localhost:3000", "http://127.0.0.1:3000"],
         description="Allowed CORS origins",
     )
@@ -150,6 +150,36 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    aasra_state_machine_arn: Optional[str] = Field(default=None)
+    aasra_media_bucket: Optional[str] = Field(default=None)
+    aasra_ack_timeout_seconds: int = Field(default=300)
+    aasra_route_calculator_name: Optional[str] = Field(default=None)
+    aasra_rate_limit_per_10min: Optional[int] = Field(default=None)
+
+    twilio_account_sid: Optional[str] = Field(default=None)
+    twilio_auth_token: Optional[str] = Field(default=None)
+    twilio_from_number: Optional[str] = Field(default=None)
+    public_api_base_url: Optional[str] = Field(default=None)
+    demo_family_phone: Optional[str] = Field(default=None)
+
+    browser_voice_enabled: bool = Field(default=False)
+    voice_temp_bucket: Optional[str] = Field(default=None)
+
+    demo_mode: Optional[bool] = Field(
+        default=None,
+        description="Enable demo scenarios and seed endpoints; defaults to true only in development",
+    )
+
+    @property
+    def demo_enabled(self) -> bool:
+        return self.app_env.lower() == "development" if self.demo_mode is None else self.demo_mode
+
+    @property
+    def aasra_rate_limit(self) -> int:
+        if self.aasra_rate_limit_per_10min is not None:
+            return self.aasra_rate_limit_per_10min
+        return 100 if self.demo_enabled else 5
 
     @property
     def effective_auth_mode(self) -> str:
