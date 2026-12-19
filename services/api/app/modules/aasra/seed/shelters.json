@@ -1,0 +1,182 @@
+[
+ {
+  "id": "S01",
+  "name": "Shelter 01 (simulated), near Kashmere Gate",
+  "type": "MEN",
+  "capacity": 40,
+  "occupied": 34,
+  "lat": 28.667,
+  "lon": 77.228
+ },
+ {
+  "id": "S02",
+  "name": "Shelter 02 (simulated), near Nizamuddin",
+  "type": "MEN",
+  "capacity": 30,
+  "occupied": 27,
+  "lat": 28.589,
+  "lon": 77.25
+ },
+ {
+  "id": "S03",
+  "name": "Shelter 03 (simulated), near Sarai Kale Khan",
+  "type": "FAMILY",
+  "capacity": 25,
+  "occupied": 20,
+  "lat": 28.59,
+  "lon": 77.257
+ },
+ {
+  "id": "S04",
+  "name": "Shelter 04 (simulated), near Yamuna Pushta",
+  "type": "MEN",
+  "capacity": 50,
+  "occupied": 45,
+  "lat": 28.658,
+  "lon": 77.24
+ },
+ {
+  "id": "S05",
+  "name": "Shelter 05 (simulated), near Jama Masjid",
+  "type": "MEN",
+  "capacity": 35,
+  "occupied": 33,
+  "lat": 28.651,
+  "lon": 77.233
+ },
+ {
+  "id": "S06",
+  "name": "Shelter 06 (simulated), near Chandni Chowk",
+  "type": "WOMEN",
+  "capacity": 20,
+  "occupied": 16,
+  "lat": 28.656,
+  "lon": 77.23
+ },
+ {
+  "id": "S07",
+  "name": "Shelter 07 (simulated), near Rajghat",
+  "type": "FAMILY",
+  "capacity": 30,
+  "occupied": 26,
+  "lat": 28.641,
+  "lon": 77.249
+ },
+ {
+  "id": "S08",
+  "name": "Shelter 08 (simulated), near Connaught Place",
+  "type": "MEN",
+  "capacity": 25,
+  "occupied": 23,
+  "lat": 28.632,
+  "lon": 77.219
+ },
+ {
+  "id": "S09",
+  "name": "Shelter 09 (simulated), near Paharganj",
+  "type": "WOMEN",
+  "capacity": 15,
+  "occupied": 13,
+  "lat": 28.645,
+  "lon": 77.213
+ },
+ {
+  "id": "S10",
+  "name": "Shelter 10 (simulated), near Karol Bagh",
+  "type": "FAMILY",
+  "capacity": 20,
+  "occupied": 17,
+  "lat": 28.651,
+  "lon": 77.19
+ },
+ {
+  "id": "S11",
+  "name": "Shelter 11 (simulated), near Lodhi Road",
+  "type": "WOMEN",
+  "capacity": 18,
+  "occupied": 15,
+  "lat": 28.588,
+  "lon": 77.227
+ },
+ {
+  "id": "S12",
+  "name": "Shelter 12 (simulated), near AIIMS",
+  "type": "FAMILY",
+  "capacity": 30,
+  "occupied": 27,
+  "lat": 28.567,
+  "lon": 77.21
+ },
+ {
+  "id": "S13",
+  "name": "Shelter 13 (simulated), near Sarojini Nagar",
+  "type": "MEN",
+  "capacity": 25,
+  "occupied": 22,
+  "lat": 28.575,
+  "lon": 77.199
+ },
+ {
+  "id": "S14",
+  "name": "Shelter 14 (simulated), near Lajpat Nagar",
+  "type": "WOMEN",
+  "capacity": 20,
+  "occupied": 18,
+  "lat": 28.567,
+  "lon": 77.243
+ },
+ {
+  "id": "S15",
+  "name": "Shelter 15 (simulated), near Okhla",
+  "type": "MEN",
+  "capacity": 30,
+  "occupied": 26,
+  "lat": 28.531,
+  "lon": 77.271
+ },
+ {
+  "id": "S16",
+  "name": "Shelter 16 (simulated), near Dwarka",
+  "type": "FAMILY",
+  "capacity": 25,
+  "occupied": 21,
+  "lat": 28.592,
+  "lon": 77.046
+ },
+ {
+  "id": "S17",
+  "name": "Shelter 17 (simulated), near Rohini",
+  "type": "MEN",
+  "capacity": 30,
+  "occupied": 25,
+  "lat": 28.736,
+  "lon": 77.113
+ },
+ {
+  "id": "S18",
+  "name": "Shelter 18 (simulated), near Shahdara",
+  "type": "WOMEN",
+  "capacity": 20,
+  "occupied": 17,
+  "lat": 28.673,
+  "lon": 77.29
+ },
+ {
+  "id": "S19",
+  "name": "Shelter 19 (simulated), near Mayur Vihar",
+  "type": "FAMILY",
+  "capacity": 22,
+  "occupied": 19,
+  "lat": 28.608,
+  "lon": 77.294
+ },
+ {
+  "id": "S20",
+  "name": "Shelter 20 (simulated), near Azadpur",
+  "type": "MEN",
+  "capacity": 35,
+  "occupied": 31,
+  "lat": 28.707,
+  "lon": 77.178
+ }
+]
