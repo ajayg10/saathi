@@ -11,7 +11,7 @@ from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 from fastapi import HTTPException, status
 
-from app.core.config import Settings
+from app.core.config import Settings, resolve_public_api_base_url
 from app.core.security import AuthenticatedUser, UserRole
 from app.db.dynamodb import query_paginated
 from app.shared.providers.messaging import get_messaging_provider
@@ -421,7 +421,10 @@ def contact_emergency_recipient(
 
     is_demo = bool(item.get("is_demo", False))
     twilio = TwilioVoiceProvider(
-        settings.twilio_account_sid, settings.twilio_auth_token, settings.twilio_from_number, settings.public_api_base_url
+        settings.twilio_account_sid,
+        settings.twilio_auth_token,
+        settings.twilio_from_number,
+        resolve_public_api_base_url(settings),
     )
     live_call = (
         settings.voice_provider == "twilio"

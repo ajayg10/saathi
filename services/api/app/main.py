@@ -103,4 +103,7 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-handler = Mangum(app, lifespan="off")
+_api_gateway_base_path = (
+    f"/{settings.app_env}" if settings.app_env in ("dev", "staging", "prod") else "/"
+)
+handler = Mangum(app, lifespan="off", api_gateway_base_path=_api_gateway_base_path)

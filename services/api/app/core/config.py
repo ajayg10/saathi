@@ -161,6 +161,7 @@ class Settings(BaseSettings):
     twilio_auth_token: Optional[str] = Field(default=None)
     twilio_from_number: Optional[str] = Field(default=None)
     public_api_base_url: Optional[str] = Field(default=None)
+    public_api_base_url_param: Optional[str] = Field(default=None)
     demo_family_phone: Optional[str] = Field(default=None)
 
     browser_voice_enabled: bool = Field(default=False)
@@ -198,3 +199,24 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return cached application settings."""
     return Settings()
+
+
+@lru_cache
+def _read_ssm_parameter(param_name: str, region: str) -> Optional[str]:
+    try:
+        import boto3
+
+        ssm = boto3.client("ssm", region_name=region)
+        resp = ssm.get_parameter(Name=param_name)
+        return resp["Parameter"]["Value"]
+    except Exception:
+        return None
+
+
+def resolve_public_api_base_url(settings: Settings) -> Optional[str]:
+    """Return PUBLIC_API_BASE_URL directly or resolve from SSM parameter (avoids CFN cycles)."""
+    if settings.public_api_base_url:
+        return settings.public_api_base_url
+    if settings.public_api_base_url_param:
+        return _read_ssm_parameter(settings.public_api_base_url_param, settings.aws_region)
+    return None

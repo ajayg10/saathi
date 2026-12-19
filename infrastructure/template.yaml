@@ -206,11 +206,15 @@ Resources:
           TWILIO_AUTH_TOKEN: !Ref TwilioAuthToken
           TWILIO_FROM_NUMBER: !Ref TwilioFromNumber
           DEMO_FAMILY_PHONE: !Ref DemoFamilyPhone
-          PUBLIC_API_BASE_URL: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+          PUBLIC_API_BASE_URL_PARAM: !Sub "/saathi/${Environment}/public-api-base-url"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SaathiCoreTable
         - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/saathi/${Environment}/public-api-base-url"
             - Effect: Allow
               Action:
                 - secretsmanager:GetSecretValue
@@ -868,12 +872,17 @@ Resources:
           TWILIO_AUTH_TOKEN: !Ref TwilioAuthToken
           TWILIO_FROM_NUMBER: !Ref TwilioFromNumber
           DEMO_FAMILY_PHONE: !Ref DemoFamilyPhone
-          PUBLIC_API_BASE_URL: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+          PUBLIC_API_BASE_URL_PARAM: !Sub "/saathi/${Environment}/public-api-base-url"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SaathiCoreTable
         - SQSSendMessagePolicy:
             QueueName: !GetAtt EmergencyWorkflowDlq.QueueName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/saathi/${Environment}/public-api-base-url"
 
   SaathiAdvanceContactIndexFunction:
     Type: AWS::Serverless::Function
@@ -1233,6 +1242,13 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
+
+  SaathiPublicApiBaseUrlParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/saathi/${Environment}/public-api-base-url"
+      Type: String
+      Value: !Sub "https://${SaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
 
 Outputs:
   ApiEndpointUrl:

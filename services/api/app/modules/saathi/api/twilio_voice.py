@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings, resolve_public_api_base_url
 from app.core.security import AuthenticatedUser, UserRole
 from app.db.dynamodb import get_table
 from app.modules.saathi.services import incident_service
@@ -25,7 +25,8 @@ UNANSWERED = {"no-answer", "busy", "failed", "canceled"}
 async def _verified_form(request: Request, settings: Settings, incident_id: str, contact_id: str, proof: str) -> Dict[str, str]:
     raw = (await request.body()).decode()
     form = dict(parse_qsl(raw, keep_blank_values=True))
-    url = f"{(settings.public_api_base_url or '').rstrip('/')}{request.url.path}"
+    base_url = (resolve_public_api_base_url(settings) or str(request.base_url)).rstrip("/")
+    url = f"{base_url}{request.url.path}"
     if request.url.query:
         url += f"?{request.url.query}"
     if valid_twilio_signature(settings.twilio_auth_token, url, form, request.headers.get("X-Twilio-Signature")):
@@ -44,7 +45,8 @@ def _contact_name(item: dict, contact_id: str) -> str:
 async def twiml(request: Request, incident_id: str, contact_id: str, proof: str, settings: Settings = Depends(get_settings)) -> Response:
     await _verified_form(request, settings, incident_id, contact_id, proof)
     item = incident_service.record_phone_event(get_table(settings), settings, incident_id, "CALL_ANSWERED", "Phone call answered.")
-    gather_url = f"{(settings.public_api_base_url or '').rstrip('/')}/api/v1/voice/twilio/gather/{incident_id}/{contact_id}/{proof}"
+    base_url = (resolve_public_api_base_url(settings) or str(request.base_url)).rstrip("/")
+    gather_url = f"{base_url}/api/v1/voice/twilio/gather/{incident_id}/{contact_id}/{proof}"
     return Response(build_alert_twiml(item["profile_name"], item["trigger_type"], gather_url), media_type="application/xml")
 
 
