@@ -155,11 +155,12 @@ export default function LoginPage() {
                 One-Click Demo Access (No Signup Required)
               </div>
               {authConfig?.mode === "cognito" ? (
-                <div className="grid gap-2">
+                <div className="grid min-w-0 gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="w-full"
                     disabled={submitting}
                     onClick={() =>
                       void handleDemoLogin("demo-family@saathi.demo", "SaathiDemo@123")
@@ -171,6 +172,7 @@ export default function LoginPage() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="w-full"
                     disabled={submitting}
                     onClick={() => {
                       setError(null);
