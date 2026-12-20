@@ -187,11 +187,6 @@ export default function LoginPage() {
                   >
                     Aasra Coordinator · ADMIN Demo (Control Room &amp; Dispatch)
                   </Button>
-                  <Link href="/aasra/report">
-                    <Button type="button" variant="ghost" size="sm" className="w-full">
-                      Public Passer-by · Report Someone (No Login Needed)
-                    </Button>
-                  </Link>
                 </div>
               ) : (
                 <div className="grid gap-2">

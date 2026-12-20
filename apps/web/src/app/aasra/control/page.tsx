@@ -97,7 +97,6 @@ function ControlRoom({ token }: { token: string }) {
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span>{wsLive ? "Live updates" : "Polling every 5 s"}</span>
-          <Link href="/aasra/shelters" className="font-semibold text-blue underline">Shelter capacity</Link>
         </div>
       </header>
       {error && <p role="alert" className="font-semibold text-bad-text">{error}</p>}
