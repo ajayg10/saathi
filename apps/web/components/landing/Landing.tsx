@@ -10,7 +10,7 @@ const ROUTES = {
   aasra: "/aasra/report",
   saathi: "/login",
   saathiHome: "/login",
-  demo: "/saathi/dashboard",
+  demo: "/aasra/control",
   control: "/aasra/control",
 };
 
