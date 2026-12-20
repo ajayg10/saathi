@@ -198,7 +198,34 @@ function ControlRoom({ token }: { token: string }) {
 }
 
 export default function ControlRoomPage() {
-  const { user, token } = useAuth();
+  const { user, token, loading, login } = useAuth();
+  const [autoLoggingIn, setAutoLoggingIn] = React.useState(false);
+  const attemptedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!loading && !user && !attemptedRef.current) {
+      attemptedRef.current = true;
+      setAutoLoggingIn(true);
+      void login("demo-admin@saathi.demo", "SaathiDemo@123")
+        .catch(() => {
+          // Fall back to standard ProtectedRoute login redirect if demo login is unavailable
+        })
+        .finally(() => {
+          setAutoLoggingIn(false);
+        });
+    }
+  }, [loading, user, login]);
+
+  if (loading || autoLoggingIn || (!user && !attemptedRef.current)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-6 py-5 text-sm font-medium text-[var(--muted-foreground)] shadow-sm">
+          Starting demo session...
+        </div>
+      </div>
+    );
+  }
+
   return (
     <ProtectedRoute>
       {user?.role === "ADMIN" && token ? <ControlRoom token={token} /> : <p className="p-6">The control room is for coordinators (ADMIN) only.</p>}
