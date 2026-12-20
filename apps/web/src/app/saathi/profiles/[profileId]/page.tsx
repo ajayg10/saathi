@@ -146,6 +146,7 @@ export default function ProfileDetailPage() {
       setProfile(p);
       setEditName(p.name);
       setEditLang(p.preferred_language);
+      setSimLang(p.preferred_language);
       setEditTz(p.timezone);
       setEditLocation(p.location || "");
       setEditConsent(p.consent_status);
@@ -1310,6 +1311,7 @@ export default function ProfileDetailPage() {
                     <VoiceCheckin
                       token={token}
                       profileId={profileId}
+                      elderName={profile?.name ?? "Elder"}
                       language={simLang}
                       coldNight={simColdNight}
                       onFinished={() => void refreshSessions()}

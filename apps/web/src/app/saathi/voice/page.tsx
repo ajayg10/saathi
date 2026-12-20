@@ -48,10 +48,7 @@ function VoiceAgentContent({ token }: { token: string }) {
         (urlPid && list.find((p) => p.profile_id === urlPid)) ||
         list.find((p) => p.status === "active") ||
         list[0];
-      if (chosen) {
-        setSelectedId(chosen.profile_id);
-        setLanguage(chosen.preferred_language);
-      }
+      if (chosen) setSelectedId(chosen.profile_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load profiles.");
     } finally {
@@ -77,6 +74,11 @@ function VoiceAgentContent({ token }: { token: string }) {
   };
 
   const selectedProfile = profiles.find((p) => p.profile_id === selectedId);
+  const profileLanguage = selectedProfile?.preferred_language;
+
+  React.useEffect(() => {
+    if (profileLanguage) setLanguage(profileLanguage);
+  }, [selectedId, profileLanguage]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -128,7 +130,7 @@ function VoiceAgentContent({ token }: { token: string }) {
             Interactive Voice Check-in
           </CardTitle>
           <CardDescription>
-            Choose an elderly profile and language, then click &ldquo;Simulate check-in&rdquo; to talk with Saathi.
+            Choose an elderly profile and language, then click &ldquo;Start voice check-in&rdquo; to talk with Saathi.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -158,11 +160,7 @@ function VoiceAgentContent({ token }: { token: string }) {
                   <select
                     id="voice-profile"
                     value={selectedId}
-                    onChange={(e) => {
-                      const next = profiles.find((p) => p.profile_id === e.target.value);
-                      setSelectedId(e.target.value);
-                      if (next) setLanguage(next.preferred_language);
-                    }}
+                    onChange={(e) => setSelectedId(e.target.value)}
                     className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium"
                   >
                     {profiles.map((p) => (
@@ -197,6 +195,7 @@ function VoiceAgentContent({ token }: { token: string }) {
                   key={`${selectedProfile.profile_id}-${language}`}
                   token={token}
                   profileId={selectedProfile.profile_id}
+                  elderName={selectedProfile.name}
                   language={language}
                   coldNight={false}
                   onFinished={() =>
