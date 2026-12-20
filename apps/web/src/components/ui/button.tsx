@@ -2,24 +2,22 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)] disabled:pointer-events-none disabled:opacity-50",
+export const buttonVariants = cva(
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md border-[1.6px] border-navy font-mono text-sm font-bold transition-[transform,box-shadow] hover:translate-x-[2px] hover:translate-y-[2px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none",
   {
     variants: {
       variant: {
-        default:
-          "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] shadow-sm",
-        secondary:
-          "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[#e8e2d7]",
-        outline:
-          "border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]",
-        ghost:
-          "text-[var(--foreground)] hover:bg-[var(--surface-muted)]",
+        default: "bg-navy text-frost shadow-hard hover:shadow-hard-sm",
+        secondary: "bg-ice text-navy shadow-hard hover:shadow-hard-sm",
+        outline: "bg-white text-navy shadow-hard hover:shadow-hard-sm",
+        ghost: "bg-ice text-navy shadow-hard hover:shadow-hard-sm",
+        dark: "bg-ice text-navy shadow-hard-blue hover:shadow-hard-blue-sm",
+        destructive: "border-bad-line bg-bad-fill text-bad-text shadow-hard hover:shadow-hard-sm",
       },
       size: {
         default: "h-11 px-5 py-2.5",
-        sm: "h-9 rounded-md px-3.5 text-xs",
-        lg: "h-12 rounded-xl px-6 text-base",
+        sm: "h-9 px-3.5 text-xs",
+        lg: "h-12 px-6 text-base",
       },
     },
     defaultVariants: {

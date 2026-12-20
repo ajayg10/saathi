@@ -4,6 +4,8 @@ import * as React from "react";
 import { useParams } from "next/navigation";
 import { crewRespond, getCrewJob, type CrewAction, type CrewJob } from "@/features/aasra/api";
 import { Countdown, STATUS_LABEL, SimulatedTag, usePolling } from "@/features/aasra/ui";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const ACTIONS: { action: CrewAction; label: string; allowed: string[]; primary?: boolean }[] = [
   { action: "ACCEPT", label: "Accept job", allowed: ["ASSIGNED"], primary: true },
@@ -43,12 +45,12 @@ export default function CrewPage() {
         <h1 className="text-xl font-bold">{data?.van.name ?? "Crew"}</h1>
         {data?.van.simulated && <SimulatedTag />}
       </header>
-      {error && <p role="alert" className="font-semibold text-[#8C2A1C]">{error}</p>}
-      {data && !job && <p className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-lg">No active job</p>}
+      {error && <p role="alert" className="font-semibold text-bad-text">{error}</p>}
+      {data && !job && <p className="rounded-2xl border-[1.6px] border-navy bg-white p-6 text-center text-lg shadow-panel">No active job</p>}
       {job && (
-        <section className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <section className="space-y-4 rounded-2xl border-[1.6px] border-navy bg-white p-4 shadow-panel">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-lg bg-[var(--foreground)] px-3 py-1 text-lg font-bold text-white">Priority {job.priority}</span>
+            <span className="rounded-lg bg-navy px-3 py-1 text-lg font-bold text-frost">Priority {job.priority}</span>
             <span className="font-semibold">{STATUS_LABEL[job.status]}</span>
           </div>
           {job.deadline_at && (
@@ -65,11 +67,11 @@ export default function CrewPage() {
           <ul className="list-disc pl-5 text-sm">
             {job.reasons.map((r) => <li key={r}>{r}</li>)}
           </ul>
-          <a href={job.maps_url} target="_blank" rel="noreferrer" className="block rounded-lg border border-[var(--accent)] p-3 text-center font-semibold text-[var(--accent-strong)]">
+          <a href={job.maps_url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline" }), "flex h-auto w-full p-3 text-base")}>
             Open location in Google Maps
           </a>
           {job.shelter && (
-            <a href={job.shelter.maps_url} target="_blank" rel="noreferrer" className="block text-sm underline">
+            <a href={job.shelter.maps_url} target="_blank" rel="noreferrer" className="block text-sm text-blue underline">
               Bed held at {job.shelter.name}
             </a>
           )}
@@ -80,7 +82,7 @@ export default function CrewPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void respond(a.action)}
-                className={`h-14 rounded-xl text-lg font-bold disabled:opacity-50 ${a.primary ? "bg-[var(--accent)] text-white" : "border-2 border-[var(--foreground)] bg-[var(--surface)]"}`}
+                className={cn(buttonVariants({ variant: a.primary ? "default" : "outline" }), "h-14 text-lg")}
               >
                 {a.label}
               </button>

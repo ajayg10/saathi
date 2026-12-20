@@ -42,7 +42,7 @@ import { formatIST, getDashboardWebSocketUrl } from "@/lib/http";
 import { useAuth } from "@/lib/auth";
 
 function outcomeVariant(outcome?: CheckinOutcome | string | null) {
-  if (outcome === "SAFE") return "default" as const;
+  if (outcome === "SAFE") return "success" as const;
   if (
     outcome === "NEEDS_ASSISTANCE" ||
     outcome === "NO_RESPONSE" ||
@@ -175,7 +175,7 @@ export default function DashboardPage() {
                 <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
                   Real-Time Caregiver Dashboard
                 </h1>
-                <Badge variant={wsState === "connected" ? "default" : "outline"}>
+                <Badge variant={wsState === "connected" ? "success" : "outline"}>
                   <Radio className="h-3 w-3" aria-hidden="true" />
                   {wsState === "connected"
                     ? "Live Connected"
@@ -220,7 +220,7 @@ export default function DashboardPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] px-4 py-3 text-sm text-[#8B2618]"
+              className="rounded-xl border border-bad-line bg-bad-fill px-4 py-3 text-sm text-bad-text"
             >
               {error}
             </div>
@@ -243,7 +243,7 @@ export default function DashboardPage() {
                   <Users className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {loading ? "—" : summary?.metrics.total_profiles ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -260,7 +260,7 @@ export default function DashboardPage() {
                   <CalendarClock className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {loading ? "—" : summary?.metrics.todays_checkins ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -274,10 +274,10 @@ export default function DashboardPage() {
                   <CardDescription className="text-xs font-semibold">
                     Active SOS Incidents
                   </CardDescription>
-                  <AlertTriangle className="h-4 w-4 text-[#8A5A14]" aria-hidden="true" />
+                  <AlertTriangle className="h-4 w-4 text-warn-text" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {loading ? "—" : summary?.metrics.active_emergency_incidents ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -294,7 +294,7 @@ export default function DashboardPage() {
                   <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {loading ? "—" : summary?.metrics.successful_checkins ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -308,10 +308,10 @@ export default function DashboardPage() {
                   <CardDescription className="text-xs font-semibold">
                     Pending Acknowledgements
                   </CardDescription>
-                  <ShieldAlert className="h-4 w-4 text-[#8B2618]" aria-hidden="true" />
+                  <ShieldAlert className="h-4 w-4 text-bad-text" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {loading ? "—" : summary?.metrics.pending_acknowledgements ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -353,7 +353,7 @@ export default function DashboardPage() {
                 {summary.active_incidents.map((inc) => (
                   <Card
                     key={inc.incident_id}
-                    className="border-[#E5B8B0] bg-[#FDF8F7]"
+                    className="bg-warn-fill"
                   >
                     <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div className="space-y-1">
@@ -699,7 +699,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {summary ? `${summary.analytics.completion_rate_percent}%` : "—"}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -716,7 +716,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {summary?.analytics.missed_checkins ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -732,7 +732,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {summary?.analytics.average_acknowledgement_seconds != null
                       ? `${summary.analytics.average_acknowledgement_seconds}s`
                       : "N/A"}
@@ -750,7 +750,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">
+                  <p className="font-heading text-2xl font-bold">
                     {summary?.analytics.total_emergency_incidents ?? 0}
                   </p>
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">

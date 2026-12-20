@@ -13,7 +13,7 @@ export interface MapPoint {
   selected?: boolean;
 }
 
-const COLORS = { case: "#C9614F", shelter: "#2A7B7B", van: "#13293D", pin: "#C9614F" };
+const COLORS = { case: "#B5473F", shelter: "#2F6FAD", van: "#0E2A47", pin: "#B5473F" };
 
 export default function AasraMap({
   points,

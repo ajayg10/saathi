@@ -1,16 +1,51 @@
 @import "tailwindcss";
 
+@theme {
+  --color-navy: #0e2a47;
+  --color-night: #0c2238;
+  --color-ice: #dcebf7;
+  --color-frost: #f4f8fb;
+  --color-blue: #2f6fad;
+  --color-muted: #4a6178;
+  --color-line: #bfd9ee;
+  --color-sky: #9cc3e4;
+  --color-amber: #e9a23b;
+  --color-warn-fill: #fbebd3;
+  --color-warn-text: #6b3e05;
+  --color-ok-fill: #e6f3ec;
+  --color-ok-text: #1f5a3a;
+  --color-ok-line: #3c8a5e;
+  --color-bad-fill: #f8e3e1;
+  --color-bad-text: #8a2c2c;
+  --color-bad-line: #b5473f;
+  --color-night-line: #1f4568;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --shadow-hard: 3px 3px 0 var(--color-navy);
+  --shadow-hard-sm: 1px 1px 0 var(--color-navy);
+  --shadow-hard-blue: 3px 3px 0 var(--color-blue);
+  --shadow-hard-blue-sm: 1px 1px 0 var(--color-blue);
+  --shadow-panel: 6px 6px 0 var(--color-navy);
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), var(--font-deva), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-grotesk), var(--font-deva), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-spacemono), var(--font-deva), ui-monospace, monospace;
+}
+
 :root {
-  --background: #faf7f2;
-  --foreground: #13293d;
-  --muted-foreground: #465a6e;
+  --background: var(--color-frost);
+  --foreground: var(--color-navy);
+  --muted-foreground: var(--color-muted);
   --surface: #ffffff;
-  --surface-muted: #f2ece2;
-  --border: #e2dacd;
-  --accent: #2a7b7b;
-  --accent-hover: #216363;
-  --accent-soft: #e2f0ef;
-  --accent-strong: #1b5454;
+  --surface-muted: var(--color-ice);
+  --border: var(--color-line);
+  --accent: var(--color-blue);
+  --accent-hover: var(--color-navy);
+  --accent-soft: var(--color-ice);
+  --accent-strong: var(--color-navy);
 }
 
 @layer base {
@@ -21,9 +56,80 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system,
-      BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+  }
+
+  th {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--color-muted);
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, textarea) {
+  background-color: #ffffff;
+  border: 1.6px solid var(--color-navy);
+  border-radius: 6px;
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, textarea):focus {
+  outline: none;
+  border-color: var(--color-blue);
+  box-shadow: 0 0 0 3px var(--color-sky);
+}
+
+:where(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--color-bad-line);
+  color: var(--color-bad-text);
+}
+
+.leaflet-container .leaflet-bar {
+  border: 1.6px solid var(--color-navy);
+  border-radius: 6px;
+  box-shadow: var(--shadow-hard);
+}
+
+.leaflet-container .leaflet-bar a {
+  color: var(--color-navy);
+  border-bottom-color: var(--color-line);
+  font-family: var(--font-mono);
+}
+
+.leaflet-container .leaflet-popup-content-wrapper {
+  border: 1.6px solid var(--color-navy);
+  border-radius: 8px;
+  box-shadow: var(--shadow-hard);
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+}
+
+.leaflet-container .leaflet-popup-tip {
+  box-shadow: none;
+}
+
+.leaflet-container .leaflet-tooltip {
+  border: 1px solid var(--color-navy);
+  border-radius: 6px;
+  box-shadow: none;
+  color: var(--color-navy);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }

@@ -19,18 +19,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--background)]">
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-night-line bg-navy text-frost">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
             <Link href="/saathi/dashboard" className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber text-navy">
                 <HeartHandshake className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <span className="block text-base font-bold tracking-tight text-[var(--foreground)]">
+                <span className="block font-heading text-base font-bold tracking-tight text-frost">
                   SAATHI
                 </span>
-                <span className="block text-xs font-medium text-[var(--muted-foreground)]">
+                <span className="block font-mono text-xs text-sky">
                   Caregiver Portal
                 </span>
               </div>
@@ -39,10 +39,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <nav aria-label="Dashboard navigation" className="hidden items-center gap-2 sm:flex">
               <Link
                 href="/saathi/dashboard"
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[13px] font-bold transition-colors ${
                   pathname === "/saathi/dashboard"
-                    ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                    ? "bg-ice text-navy"
+                    : "text-sky hover:bg-night-line hover:text-frost"
                 }`}
               >
                 <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
@@ -50,10 +50,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
               <Link
                 href="/saathi/profiles/new"
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[13px] font-bold transition-colors ${
                   pathname === "/saathi/profiles/new"
-                    ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                    ? "bg-ice text-navy"
+                    : "text-sky hover:bg-night-line hover:text-frost"
                 }`}
               >
                 <Users className="h-4 w-4" aria-hidden="true" />
@@ -69,12 +69,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Shield className="h-3 w-3" aria-hidden="true" />
                   {user.role}
                 </Badge>
-                <span className="text-sm font-medium text-[var(--foreground)]">
+                <span className="text-sm font-medium text-frost">
                   {user.name || user.email}
                 </span>
               </div>
             )}
-            <Button variant="outline" size="sm" onClick={handleLogout}>
+            <Button variant="dark" size="sm" onClick={handleLogout}>
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               Sign out
             </Button>

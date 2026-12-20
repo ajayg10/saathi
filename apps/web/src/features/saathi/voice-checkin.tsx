@@ -171,7 +171,7 @@ export function VoiceCheckin({
           </Button>
         )}
       </div>
-      {error && <p className="text-sm text-[#8C2A1C]" role="alert">{error}</p>}
+      {error && <p className="text-sm text-bad-text" role="alert">{error}</p>}
       {turns.length > 0 && (
         <ul className="space-y-1 text-sm">
           {turns.map((t, i) => (

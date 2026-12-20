@@ -63,7 +63,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <Link href="/" className="mb-3 flex items-center gap-2.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy text-frost">
               <HeartHandshake className="h-6 w-6" aria-hidden="true" />
             </div>
             <span className="text-xl font-bold tracking-tight text-[var(--foreground)]">
@@ -88,7 +88,7 @@ export default function LoginPage() {
               {error && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-[#E5B8B0] bg-[#FDF2F0] px-4 py-3 text-sm text-[#8B2618]"
+                  className="rounded-xl border border-bad-line bg-bad-fill px-4 py-3 text-sm text-bad-text"
                 >
                   {error}
                 </div>

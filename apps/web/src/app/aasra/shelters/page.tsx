@@ -14,7 +14,7 @@ function ShelterTable({ token }: { token: string }) {
   return (
     <main id="main-content" className="mx-auto max-w-5xl space-y-4 px-4 py-6">
       <h1 className="text-2xl font-bold">Shelter capacity (simulated)</h1>
-      <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+      <div className="overflow-x-auto rounded-2xl border-[1.6px] border-navy bg-white shadow-panel">
         <table className="w-full text-sm">
           <thead className="bg-[var(--surface-muted)] text-left">
             <tr>
@@ -34,7 +34,7 @@ function ShelterTable({ token }: { token: string }) {
                 <td className="p-2 text-right">{s.capacity}</td>
                 <td className="p-2 text-right">{s.held}</td>
                 <td className="p-2 text-right">{s.occupied}</td>
-                <td className={`p-2 text-right font-semibold ${s.available === 0 ? "text-[#8C2A1C]" : ""}`}>{s.available}</td>
+                <td className={`p-2 text-right font-semibold ${s.available === 0 ? "text-bad-text" : ""}`}>{s.available}</td>
               </tr>
             ))}
           </tbody>
