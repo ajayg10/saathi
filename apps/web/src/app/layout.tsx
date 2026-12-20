@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://main.d16d0xnf86xrxx.amplifyapp.com"),
-  title: "Solstice — Winter safety, Saathi and Aasra",
+  title: "Solstice - Winter safety, Saathi and Aasra",
   description:
     "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
   openGraph: {
