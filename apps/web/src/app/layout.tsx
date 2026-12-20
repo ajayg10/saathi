@@ -5,9 +5,33 @@ import { appFontVars } from "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://main.d16d0xnf86xrxx.amplifyapp.com"),
   title: "Solstice — Winter safety, Saathi and Aasra",
   description:
     "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
+  openGraph: {
+    title: "Solstice — Winter safety, Saathi and Aasra",
+    description:
+      "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
+    url: "https://main.d16d0xnf86xrxx.amplifyapp.com",
+    siteName: "Solstice",
+    images: [
+      {
+        url: "/og-image.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Solstice — Winter safety, Saathi and Aasra",
+      },
+    ],
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Solstice — Winter safety, Saathi and Aasra",
+    description:
+      "Winter safety for Indian cities: daily elder check-ins (Saathi) and help for people sleeping out in the cold (Aasra).",
+    images: ["/og-image.jpg"],
+  },
 };
 
 export default function RootLayout({
