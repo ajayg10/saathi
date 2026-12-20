@@ -18,12 +18,6 @@ export function SiteNav() {
         <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
           Control Room (Admin Demo)
         </Link>
-        <Link href="/aasra/shelters" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-          Shelters
-        </Link>
-        <Link href="/aasra/report" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-          Report Someone (Public)
-        </Link>
         <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
           Saathi (Family Demo)
         </Link>

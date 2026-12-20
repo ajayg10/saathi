@@ -102,15 +102,13 @@ export default function Landing() {
             </nav>
             <div className={`${s.headerCtas} ${s.hideSm}`}>
               <Link href={ROUTES.demo} className={`${s.btn} ${s.btnLight} ${s.headerDemo}`}>▶ Try the demo</Link>
-              <Link href={ROUTES.aasra} className={`${s.btn} ${s.btnIce} ${s.headerReport}`}>Report someone ↗</Link>
             </div>
             <MobileMenu
               items={[
                 { label: "Winter Today", href: "#today" },
                 { label: "Saathi", href: ROUTES.saathiHome, route: true },
                 { label: "Aasra", href: ROUTES.aasra, route: true },
-                { label: "▶ Try the demo", href: ROUTES.demo, route: true },
-                { label: "Report someone ↗", href: ROUTES.aasra, route: true, primary: true },
+                { label: "▶ Try the demo", href: ROUTES.demo, route: true, primary: true },
               ]}
             />
           </div>
