@@ -24,7 +24,7 @@ export function SiteNav() {
           </Link>
         )}
         {isAasra && (
-          <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+          <Link href="/login" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
             Saathi
           </Link>
         )}

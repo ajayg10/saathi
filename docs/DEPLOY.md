@@ -24,7 +24,7 @@ sam build --template-file template.yaml --use-container
 Copy `samconfig.toml.example` to `samconfig.toml` (git-ignored) or pass everything on the command line:
 
 ```powershell
-sam deploy --stack-name saathi-dev --region ap-south-1 --resolve-s3 --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM --parameter-overrides Environment=dev CorsAllowOrigin=https://main.YOUR_AMPLIFY_APP_ID.amplifyapp.com DeployVoiceBridge=false DemoMode=true AasraAckTimeoutSeconds=60 VoiceProvider=mock BedrockModelId=apac.amazon.nova-lite-v1:0 BedrockFoundationModelId=amazon.nova-lite-v1:0 RouteCalculatorName=""
+sam deploy --stack-name saathi-dev --region ap-south-1 --resolve-s3 --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM --parameter-overrides Environment=dev CorsAllowOrigin=https://main.YOUR_AMPLIFY_APP_ID.amplifyapp.com DeployVoiceBridge=false DemoMode=true AasraAckTimeoutSeconds=120 VoiceProvider=mock BedrockModelId=apac.amazon.nova-lite-v1:0 BedrockFoundationModelId=amazon.nova-lite-v1:0 RouteCalculatorName=""
 ```
 
 `CAPABILITY_NAMED_IAM` is required because the scheduler role has a fixed name.
@@ -37,7 +37,7 @@ sam deploy --stack-name saathi-dev --region ap-south-1 --resolve-s3 --capabiliti
 | CorsAllowOrigin | Amplify URL | Must match the frontend origin exactly |
 | DeployVoiceBridge | `false` | `true` creates VPC + ALB + ECS Fargate (Exotel bridge): about 25 USD/month always on. Keep `false` |
 | DemoMode | `true` | Enables `/aasra/demo/seed`, `/aasra/demo/reset` and Winter Today `?scenario=` |
-| AasraAckTimeoutSeconds | `60` | Crew accept deadline; 300 for real use |
+| AasraAckTimeoutSeconds | `120` | Crew accept deadline; 300 for real use |
 | VoiceProvider | `mock` | `twilio` places real escalation calls (see section 5) |
 | BedrockModelId | `apac.amazon.nova-lite-v1:0` | Inference profile used by Saathi analysis and Aasra triage |
 | BedrockFoundationModelId | `amazon.nova-lite-v1:0` | Used only to scope IAM |
