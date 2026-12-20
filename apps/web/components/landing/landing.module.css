@@ -12,6 +12,7 @@
   --amber: #e9a23b;
   --header-h: 70px;
   --marquee-h: 48px;
+  --lf-deva: "Noto Sans Devanagari";
   --sans: var(--lf-jakarta), var(--lf-deva), system-ui, sans-serif;
   --head: var(--lf-grotesk), var(--lf-deva), sans-serif;
   --mono: var(--lf-mono), var(--lf-deva), monospace;
