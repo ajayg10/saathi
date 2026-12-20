@@ -30,9 +30,9 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-jakarta), var(--font-deva), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-grotesk), var(--font-deva), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-spacemono), var(--font-deva), ui-monospace, monospace;
+  --font-sans: var(--font-jakarta), "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-grotesk), "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-spacemono), "Noto Sans Devanagari", ui-monospace, monospace;
 }
 
 :root {
