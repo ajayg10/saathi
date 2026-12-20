@@ -31,7 +31,7 @@ export function SiteNav() {
         {!isSaathi && !isAasra && (
           <>
             <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-              Saathi
+              Admin dashboard
             </Link>
             <Link href="/aasra/report" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
               Aasra
