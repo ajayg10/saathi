@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { HeartHandshake, LayoutDashboard, LogOut, Shield, Users } from "lucide-react";
+import { HeartHandshake, LayoutDashboard, LogOut, Mic, Shield, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Users className="h-4 w-4" aria-hidden="true" />
                 Add Elder
               </Link>
+              <Link
+                href="/saathi/voice"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[13px] font-bold transition-colors ${
+                  pathname === "/saathi/voice"
+                    ? "bg-ice text-navy"
+                    : "text-sky hover:bg-night-line hover:text-frost"
+                }`}
+              >
+                <Mic className="h-4 w-4" aria-hidden="true" />
+                Voice Agent
+              </Link>
             </nav>
           </div>
 
@@ -108,6 +119,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               Add Elder
+            </Link>
+            <Link
+              href="/saathi/voice"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold transition-colors ${
+                pathname === "/saathi/voice"
+                  ? "bg-ice text-navy"
+                  : "text-sky hover:bg-night-line hover:text-frost"
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              Voice
             </Link>
           </div>
           {user && (

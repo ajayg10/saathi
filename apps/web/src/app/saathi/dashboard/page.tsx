@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Mic,
   Phone,
   Plus,
   Radio,
@@ -235,6 +236,12 @@ export default function DashboardPage() {
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 {seeding ? "Seeding..." : "Seed Demo Records"}
               </Button>
+              <Link href="/saathi/voice">
+                <Button variant="outline" size="sm">
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  Voice Agent
+                </Button>
+              </Link>
               <Link href="/saathi/profiles/new">
                 <Button size="sm">
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -624,7 +631,13 @@ export default function DashboardPage() {
                           </div>
                         </div>
 
-                        <div className="flex justify-end">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Link href={`/saathi/voice?profileId=${p.profile_id}`}>
+                            <Button variant="outline" size="sm">
+                              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                              Talk to Saathi
+                            </Button>
+                          </Link>
                           <Link href={`/saathi/profiles/${p.profile_id}`}>
                             <Button variant="outline" size="sm">
                               Manage Profile &amp; Check-ins

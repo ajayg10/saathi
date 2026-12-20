@@ -27,6 +27,9 @@ export function SiteNav() {
         <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
           Saathi (Family Demo)
         </Link>
+        <Link href="/saathi/voice" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+          Voice Agent
+        </Link>
       </div>
     </nav>
   );
