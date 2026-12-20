@@ -96,7 +96,7 @@ def test_hindi_and_english_conversation_and_persistence(client: TestClient) -> N
         "/api/v1/voice/conversation/step",
         json={"language": "hi", "turns": []},
     ).json()
-    assert "Namaste! Main Saathi hoon" in r1["assistant_reply"]
+    assert "नमस्ते! मैं साथी हूँ" in r1["assistant_reply"]
     assert r1["raw_audio_stored"] is False
 
     # 2. Elder replies in Hindi ("Haan main bilkul theek hoon") -> follow-up confirmation

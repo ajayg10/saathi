@@ -69,7 +69,8 @@ export type CheckinSessionStatus =
   | "RETRY_SCHEDULED"
   | "COMPLETED"
   | "CANCELLED"
-  | "FAILED";
+  | "FAILED"
+  | "EXPIRED";
 
 export type VoiceCallStatus =
   | "INITIATED"
@@ -566,7 +567,11 @@ export async function synthesizeSpeech(token: string, text: string, language: Pr
   return res.blob();
 }
 
-export function transcribeAudio(token: string, audio: Blob, language: PreferredLanguage): Promise<{ text: string }> {
+export function transcribeAudio(
+  token: string,
+  audio: Blob,
+  language: PreferredLanguage
+): Promise<{ text: string; language: PreferredLanguage }> {
   const form = new FormData();
   form.append("audio", audio, "reply.webm");
   form.append("language", language);
