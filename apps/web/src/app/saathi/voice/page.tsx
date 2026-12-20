@@ -192,12 +192,13 @@ function VoiceAgentContent({ token }: { token: string }) {
 
               {selectedProfile && (
                 <VoiceCheckin
-                  key={`${selectedProfile.profile_id}-${language}`}
+                  key={selectedProfile.profile_id}
                   token={token}
                   profileId={selectedProfile.profile_id}
                   elderName={selectedProfile.name}
                   language={language}
                   coldNight={false}
+                  onLanguageChange={setLanguage}
                   onFinished={() =>
                     setCompletedMsg(
                       `Check-in completed for ${selectedProfile.name} and persisted to DynamoDB.`

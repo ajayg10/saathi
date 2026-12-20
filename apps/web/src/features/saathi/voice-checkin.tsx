@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   simulateProfileConversation,
   synthesizeSpeech,
   transcribeAudio,
+  type CheckinAnalysisResult,
   type CheckinOutcome,
   type ConversationTurn,
   type PreferredLanguage,
@@ -17,6 +19,26 @@ const MAX_RECORD_MS = 30000;
 const SILENCE_MS = 2000;
 const NO_SPEECH_MS = 5000;
 const SPEECH_RMS = 0.04;
+
+const QUICK_REPLIES: Record<PreferredLanguage, string[]> = {
+  hi: [
+    "Haan, main theek hoon",
+    "बहुत ठंड लग रही है, हीटर खराब है",
+    "Main gir gaya hoon, madad chahiye",
+  ],
+  en: [
+    "Yes, I am feeling fine",
+    "I am feeling very cold, heater is not working",
+    "I fell down and need help",
+  ],
+};
+
+function outcomeVariant(outcome: CheckinOutcome): "success" | "warning" | "danger" | "default" {
+  if (outcome === "SAFE") return "success";
+  if (outcome === "NEEDS_ASSISTANCE") return "warning";
+  if (outcome === "EMERGENCY") return "danger";
+  return "default";
+}
 
 function speakInBrowser(text: string, language: PreferredLanguage): Promise<void> {
   return new Promise((resolve) => {
@@ -36,6 +58,7 @@ export function VoiceCheckin({
   elderName,
   language,
   coldNight,
+  onLanguageChange,
   onFinished,
 }: {
   token: string;
@@ -43,11 +66,14 @@ export function VoiceCheckin({
   elderName: string;
   language: PreferredLanguage;
   coldNight: boolean;
+  onLanguageChange?: (lang: PreferredLanguage) => void;
   onFinished: () => void;
 }) {
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [turns, setTurns] = React.useState<ConversationTurn[]>([]);
   const [outcome, setOutcome] = React.useState<CheckinOutcome | null>(null);
+  const [analysis, setAnalysis] = React.useState<CheckinAnalysisResult | null>(null);
+  const [analysisSource, setAnalysisSource] = React.useState<string | null>(null);
   const [typed, setTyped] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [level, setLevel] = React.useState(0);
@@ -60,9 +86,15 @@ export function VoiceCheckin({
   const doneSpeaking = React.useRef(false);
   const name = elderName.replace(/\s*\(demo\)\s*$/i, "");
 
+  React.useEffect(() => {
+    langRef.current = language;
+    setLang(language);
+  }, [language]);
+
   const switchLanguage = (next: PreferredLanguage) => {
     langRef.current = next;
     setLang(next);
+    onLanguageChange?.(next);
   };
 
   const say = async (text: string) => {
@@ -155,17 +187,24 @@ export function VoiceCheckin({
     setPhase("typing");
   };
 
-  const reply = async (text: string) => {
+  const sendTurn = async (payload: { latest_user_utterance?: string; dtmf_digit?: string }) => {
+    if (recorder.current?.state === "recording") {
+      typeMode.current = true;
+      recorder.current.stop();
+    }
     setPhase("thinking");
     setTyped("");
+    setError(null);
     try {
       const res = await simulateProfileConversation(token, profileId, {
         language: langRef.current,
         turns: turnsRef.current,
-        latest_user_utterance: text,
+        ...payload,
       });
       turnsRef.current = res.turns;
       setTurns(res.turns);
+      if (res.analysis) setAnalysis(res.analysis);
+      if (res.analysis_source) setAnalysisSource(res.analysis_source);
       await say(res.assistant_reply);
       if (res.should_end_call) {
         setOutcome(res.final_outcome ?? null);
@@ -180,20 +219,33 @@ export function VoiceCheckin({
     }
   };
 
+  const reply = async (text: string) => {
+    await sendTurn({ latest_user_utterance: text });
+  };
+
+  const triggerSos = async () => {
+    await sendTurn({ dtmf_digit: "9", latest_user_utterance: "SOS" });
+  };
+
   const start = async () => {
     setError(null);
     setOutcome(null);
+    setAnalysis(null);
+    setAnalysisSource(null);
+    turnsRef.current = [];
+    setTurns([]);
     typeMode.current = false;
-    switchLanguage(language);
     setPhase("thinking");
     try {
       const res = await simulateProfileConversation(token, profileId, {
-        language,
+        language: langRef.current,
         turns: [],
         ...(coldNight ? { scenario: "cold_night" as const } : {}),
       });
       turnsRef.current = res.turns;
       setTurns(res.turns);
+      if (res.analysis) setAnalysis(res.analysis);
+      if (res.analysis_source) setAnalysisSource(res.analysis_source);
       await say(res.assistant_reply);
       await listen();
     } catch (err) {
@@ -209,39 +261,75 @@ export function VoiceCheckin({
   };
 
   const busy = phase !== "idle" && phase !== "done";
+  const canReply = turns.length > 0 && phase !== "done";
+  const inputDisabled = phase === "speaking" || phase === "thinking";
 
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--border)] p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" size="sm" onClick={() => void start()} disabled={busy}>
-          Start voice check-in
-        </Button>
-        <span className="text-sm font-semibold text-[var(--muted-foreground)]" aria-live="polite">
-          {phase === "speaking" && "Saathi is speaking…"}
-          {phase === "recording" && "Listening…"}
-          {phase === "thinking" && "Understanding…"}
-          {phase === "typing" && `Type ${name}'s reply.`}
-          {phase === "done" && outcome && `Outcome: ${outcome}`}
-        </span>
-        {phase === "recording" && (
-          <Button
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" onClick={() => void start()} disabled={busy}>
+            {phase === "done" ? "Restart voice check-in" : "Start voice check-in"}
+          </Button>
+          <span className="text-sm font-semibold text-[var(--muted-foreground)]" aria-live="polite">
+            {phase === "speaking" && "Saathi is speaking…"}
+            {phase === "recording" && "Listening…"}
+            {phase === "thinking" && "Understanding…"}
+            {phase === "typing" && `Ready for ${name}'s reply`}
+            {phase === "done" && outcome && `Outcome: ${outcome}`}
+          </span>
+          {phase === "recording" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                doneSpeaking.current = true;
+                recorder.current?.stop();
+              }}
+            >
+              Done speaking
+            </Button>
+          )}
+          {busy && phase !== "typing" && (
+            <Button type="button" size="sm" variant="secondary" onClick={typeInstead}>
+              Type instead
+            </Button>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Conversation language"
+          className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-0.5"
+        >
+          <button
             type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              doneSpeaking.current = true;
-              recorder.current?.stop();
-            }}
+            onClick={() => switchLanguage("hi")}
+            aria-pressed={lang === "hi"}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              lang === "hi"
+                ? "bg-[var(--accent)] text-white shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
           >
-            Done speaking
-          </Button>
-        )}
-        {busy && phase !== "typing" && (
-          <Button type="button" size="sm" variant="secondary" onClick={typeInstead}>
-            Type instead
-          </Button>
-        )}
+            हिन्दी / Hindi
+          </button>
+          <button
+            type="button"
+            onClick={() => switchLanguage("en")}
+            aria-pressed={lang === "en"}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              lang === "en"
+                ? "bg-[var(--accent)] text-white shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            English
+          </button>
+        </div>
       </div>
+
       {phase === "recording" && (
         <div
           role="meter"
@@ -254,33 +342,109 @@ export function VoiceCheckin({
           <div className="h-full bg-blue transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
         </div>
       )}
-      {error && <p className="text-sm text-bad-text" role="alert">{error}</p>}
-      {turns.length > 0 && (
-        <ul className="space-y-1 text-sm" lang={lang === "hi" ? "hi" : "en"}>
-          {turns.map((t, i) => (
-            <li key={i}>
-              <span className="font-semibold">{t.speaker === "assistant" ? "Saathi" : name}:</span> {t.text}
-            </li>
-          ))}
-        </ul>
+
+      {error && (
+        <p className="rounded-lg border border-bad-line bg-bad-fill px-3 py-2 text-sm text-bad-text" role="alert">
+          {error}
+        </p>
       )}
-      {phase === "typing" && (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (typed.trim()) void reply(typed.trim());
-          }}
-        >
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            aria-label={`${name}'s reply`}
-            lang={lang === "hi" ? "hi" : "en"}
-            className="h-10 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
-          />
-          <Button type="submit" size="sm" disabled={!typed.trim()}>Send</Button>
-        </form>
+
+      {(turns.length > 0 || analysis) && (
+        <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          {turns.length > 0 && (
+            <div className="space-y-3" lang={lang === "hi" ? "hi" : "en"}>
+              {turns.map((t, i) => {
+                const isAssistant = t.speaker === "assistant";
+                return (
+                  <div
+                    key={i}
+                    className={
+                      isAssistant
+                        ? "rounded-xl border border-[var(--accent)]/20 bg-[var(--accent-soft)] px-4 py-3"
+                        : "rounded-xl border border-[var(--border)] bg-white px-4 py-3"
+                    }
+                  >
+                    <p
+                      className={`text-[11px] font-bold uppercase tracking-wider ${
+                        isAssistant ? "text-[var(--accent-strong)]" : "text-[var(--muted-foreground)]"
+                      }`}
+                    >
+                      {isAssistant ? "SAATHI AI" : `${name.toUpperCase()} (SIMULATED)`}
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-[var(--foreground)]">{t.text}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {canReply && (
+            <div className="space-y-2.5 pt-1">
+              <form
+                className="flex flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (typed.trim() && !inputDisabled) void reply(typed.trim());
+                }}
+              >
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  disabled={inputDisabled}
+                  placeholder={
+                    lang === "hi"
+                      ? "Type elder reply (e.g. 'Haan main theek hoon')"
+                      : "Type elder reply (e.g. 'Yes, I am fine')"
+                  }
+                  aria-label={`${name}'s reply`}
+                  lang={lang === "hi" ? "hi" : "en"}
+                  className="h-10 min-w-[220px] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+                />
+                <Button type="submit" size="sm" disabled={inputDisabled || !typed.trim()}>
+                  Send Reply
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={inputDisabled}
+                  onClick={() => void triggerSos()}
+                >
+                  Trigger SOS (9)
+                </Button>
+              </form>
+
+              <div className="flex flex-wrap gap-2">
+                {QUICK_REPLIES[lang].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={inputDisabled}
+                    onClick={() => void reply(chip)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-50"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {analysis && (
+            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-[var(--foreground)]">AI Structured Analysis</span>
+                <Badge variant={outcomeVariant(analysis.intent)}>{analysis.intent}</Badge>
+                <Badge>Confidence: {Math.round(analysis.confidence * 100)}%</Badge>
+                {analysisSource && <Badge>{analysisSource}</Badge>}
+              </div>
+              <p className="text-sm text-[var(--foreground)]">{analysis.conversation_summary}</p>
+              <p className="text-xs font-medium text-[var(--muted-foreground)]">
+                Next step: {analysis.recommended_next_step}
+              </p>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
