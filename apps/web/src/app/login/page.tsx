@@ -17,18 +17,12 @@ import {
 } from "@/components/ui/card";
 
 export default function LoginPage() {
-  const { login, user, authConfig } = useAuth();
+  const { login, authConfig } = useAuth();
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
-
-  React.useEffect(() => {
-    if (user) {
-      router.replace("/saathi/dashboard");
-    }
-  }, [user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +38,7 @@ export default function LoginPage() {
     }
   };
 
-  const handleDemoLogin = async (demoEmail: string, demoPassword: string) => {
+  const handleDemoLogin = async (demoEmail: string, demoPassword: string, next = "/saathi/dashboard") => {
     setError(null);
     setSubmitting(true);
     try {
@@ -52,7 +46,7 @@ export default function LoginPage() {
         await devSeedDemoAccounts();
       }
       await login(demoEmail, demoPassword);
-      router.push("/saathi/dashboard");
+      router.push(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Demo login failed.");
     } finally {
@@ -136,6 +130,21 @@ export default function LoginPage() {
 
               <Button type="submit" className="w-full" disabled={submitting}>
                 {submitting ? "Signing in..." : "Sign in"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-auto min-h-11 w-full whitespace-normal py-2"
+                disabled={submitting}
+                onClick={() =>
+                  void handleDemoLogin(
+                    authConfig?.mode === "cognito" ? "demo-family@saathi.demo" : "asha@saathi.demo",
+                    "SaathiDemo@123",
+                    "/saathi/elder"
+                  )
+                }
+              >
+                Kamla Devi · Elder demo (talk to Saathi)
               </Button>
             </form>
 
