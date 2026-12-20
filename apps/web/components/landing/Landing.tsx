@@ -8,9 +8,10 @@ import { HeroWeatherCard, TodaySection, WeatherProvider } from "./weather";
 
 const ROUTES = {
   aasra: "/aasra/report",
-  saathi: "/saathi/profiles/new",
-  saathiHome: "/saathi/dashboard",
-  demo: "/aasra/control",
+  saathi: "/login",
+  saathiHome: "/login",
+  demo: "/saathi/dashboard",
+  control: "/aasra/control",
 };
 
 const MARQUEE = ["Check on elders living alone", "Rescue people sleeping outside", "Know tonight's cold", "Never sleep with an angithi in a closed room"];
@@ -467,7 +468,7 @@ export default function Landing() {
                 <a href="#today">Winter Today</a>
                 <Link href={ROUTES.saathiHome}>Saathi check-ins</Link>
                 <Link href={ROUTES.aasra}>Aasra rescue</Link>
-                <Link href={ROUTES.demo}>Control room</Link>
+                <Link href={ROUTES.control}>Control room</Link>
               </nav>
               <nav className={s.footCol} aria-label="For">
                 <p className={s.eyebrow} style={{ fontSize: 11.5, color: "#9CC3E4", marginBottom: 6 }}>For</p>
