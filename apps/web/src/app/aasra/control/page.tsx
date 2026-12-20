@@ -124,7 +124,7 @@ function ControlRoom({ token }: { token: string }) {
         </section>
 
         <section className="space-y-4">
-          <AasraMap points={points} onSelect={(id) => cases.some((c) => c.case_id === id) && setSelected(id)} className="h-96" />
+          <AasraMap points={points} onSelect={(id) => cases.some((c) => c.case_id === id) && setSelected(id)} className="h-64 sm:h-80 lg:h-96" />
           <p className="text-xs text-[var(--muted-foreground)]">Red: cases · Blue: shelters (simulated) · Navy: vans (simulated)</p>
 
           {detail && (
@@ -188,7 +188,7 @@ function ControlRoom({ token }: { token: string }) {
       {demoMode && (
         <section aria-label="Demo helper" className="space-y-2 rounded-xl border border-dashed border-[var(--accent)] p-4">
           <h2 className="font-semibold">Demo helper (simulated data)</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" onClick={() => void demo(demoSeed)}>Seed demo data</Button>
             <Button type="button" size="sm" variant="outline" onClick={() => void demo(demoReset)}>Reset demo</Button>
           </div>

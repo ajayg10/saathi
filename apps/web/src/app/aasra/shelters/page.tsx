@@ -15,7 +15,7 @@ function ShelterTable({ token }: { token: string }) {
     <main id="main-content" className="mx-auto max-w-5xl space-y-4 px-4 py-6">
       <h1 className="text-2xl font-bold">Shelter capacity (simulated)</h1>
       <div className="overflow-x-auto rounded-2xl border-[1.6px] border-navy bg-white shadow-panel">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[540px] text-sm">
           <thead className="bg-[var(--surface-muted)] text-left">
             <tr>
               <th className="p-2">Shelter</th>
