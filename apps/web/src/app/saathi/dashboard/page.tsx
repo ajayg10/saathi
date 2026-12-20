@@ -57,7 +57,9 @@ function outcomeVariant(outcome?: CheckinOutcome | string | null) {
 }
 
 export default function DashboardPage() {
-  const { token, user } = useAuth();
+  const { token, user, loading: authLoading, login } = useAuth();
+  const [autoLoggingIn, setAutoLoggingIn] = React.useState(false);
+  const demoAttemptedRef = React.useRef(false);
   const [summary, setSummary] = React.useState<DashboardSummary | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [seeding, setSeeding] = React.useState(false);
@@ -66,6 +68,16 @@ export default function DashboardPage() {
   const [wsState, setWsState] = React.useState<"connected" | "reconnecting" | "offline">(
     "offline"
   );
+
+  React.useEffect(() => {
+    if (!authLoading && !user && !demoAttemptedRef.current) {
+      demoAttemptedRef.current = true;
+      setAutoLoggingIn(true);
+      void login("demo-family@saathi.demo", "SaathiDemo@123")
+        .catch(() => {})
+        .finally(() => setAutoLoggingIn(false));
+    }
+  }, [authLoading, user, login]);
 
   const loadDashboard = React.useCallback(async () => {
     if (!token) return;
@@ -164,6 +176,16 @@ export default function DashboardPage() {
     }
   };
 
+  if (authLoading || autoLoggingIn || (!user && !demoAttemptedRef.current)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-6 py-5 text-sm font-medium text-[var(--muted-foreground)] shadow-sm">
+          Starting Family Caregiver Demo (FAMILY)...
+        </div>
+      </div>
+    );
+  }
+
   return (
     <ProtectedRoute>
       <AppShell>
@@ -186,6 +208,11 @@ export default function DashboardPage() {
               </div>
               <p className="mt-1 text-sm text-[var(--muted-foreground)]">
                 Live monitoring, check-in history, emergency control room, and safety analytics (Asia/Kolkata).
+                {user && (
+                  <span className="ml-2 font-semibold text-[var(--foreground)]">
+                    · Account Role: {user.role === "ADMIN" ? "Coordinator (ADMIN)" : "Family Caregiver (FAMILY)"}
+                  </span>
+                )}
               </p>
             </div>
 

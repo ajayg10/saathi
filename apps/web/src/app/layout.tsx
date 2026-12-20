@@ -17,6 +17,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={appFontVars}>
+      <head>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap"
+        />
+      </head>
       <body className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
         <a
           href="#main-content"

@@ -86,7 +86,15 @@ function ControlRoom({ token }: { token: string }) {
   return (
     <main id="main-content" className="mx-auto max-w-7xl space-y-4 px-4 py-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Aasra control room</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Aasra control room</h1>
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Demo Account: <strong>Coordinator (ADMIN)</strong> — auto-signed in (no login required).{" "}
+            <Link href="/saathi/dashboard" className="underline">
+              Open Family Demo (FAMILY)
+            </Link>
+          </p>
+        </div>
         <div className="flex items-center gap-3 text-sm">
           <span>{wsLive ? "Live updates" : "Polling every 5 s"}</span>
           <Link href="/aasra/shelters" className="font-semibold text-blue underline">Shelter capacity</Link>
@@ -228,7 +236,21 @@ export default function ControlRoomPage() {
 
   return (
     <ProtectedRoute>
-      {user?.role === "ADMIN" && token ? <ControlRoom token={token} /> : <p className="p-6">The control room is for coordinators (ADMIN) only.</p>}
+      {user?.role === "ADMIN" && token ? (
+        <ControlRoom token={token} />
+      ) : (
+        <div className="mx-auto max-w-lg space-y-4 p-8">
+          <p className="text-sm text-[var(--muted-foreground)]">
+            You are currently signed in as <strong>{user?.role || "FAMILY"}</strong> ({user?.email}). The Aasra Control Room requires <strong>ADMIN (Coordinator)</strong> access.
+          </p>
+          <Button
+            type="button"
+            onClick={() => void login("demo-admin@saathi.demo", "SaathiDemo@123")}
+          >
+            Switch to Coordinator Demo (ADMIN)
+          </Button>
+        </div>
+      )}
     </ProtectedRoute>
   );
 }

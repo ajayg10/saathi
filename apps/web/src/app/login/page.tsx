@@ -48,7 +48,9 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await devSeedDemoAccounts();
+      if (authConfig?.mode !== "cognito") {
+        await devSeedDemoAccounts();
+      }
       await login(demoEmail, demoPassword);
       router.push("/saathi/dashboard");
     } catch (err) {
@@ -147,12 +149,49 @@ export default function LoginPage() {
               </Link>
             </p>
 
-            {authConfig?.mode !== "cognito" && (
-              <div className="mt-6 space-y-3 border-t border-[var(--border)] pt-5">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-                  One-Click Judge Demo Access
+            <div className="mt-6 space-y-3 border-t border-[var(--border)] pt-5">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                One-Click Demo Access (No Signup Required)
+              </div>
+              {authConfig?.mode === "cognito" ? (
+                <div className="grid gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      void handleDemoLogin("demo-family@saathi.demo", "SaathiDemo@123")
+                    }
+                  >
+                    Family Caregiver · FAMILY Demo (Manage Elders &amp; SOS)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => {
+                      setError(null);
+                      setSubmitting(true);
+                      void login("demo-admin@saathi.demo", "SaathiDemo@123")
+                        .then(() => router.push("/aasra/control"))
+                        .catch((err) =>
+                          setError(err instanceof Error ? err.message : "Demo login failed.")
+                        )
+                        .finally(() => setSubmitting(false));
+                    }}
+                  >
+                    Aasra Coordinator · ADMIN Demo (Control Room &amp; Dispatch)
+                  </Button>
+                  <Link href="/aasra/report">
+                    <Button type="button" variant="ghost" size="sm" className="w-full">
+                      Public Passer-by · Report Someone (No Login Needed)
+                    </Button>
+                  </Link>
                 </div>
+              ) : (
                 <div className="grid gap-2">
                   <Button
                     type="button"
@@ -163,7 +202,7 @@ export default function LoginPage() {
                       void handleDemoLogin("asha@saathi.demo", "SaathiDemo@123")
                     }
                   >
-                    Asha Sharma · FAMILY (Pre-seeded Elders)
+                    Asha Sharma · FAMILY Demo (Pre-seeded Elders)
                   </Button>
                   <Button
                     type="button"
@@ -174,7 +213,7 @@ export default function LoginPage() {
                       void handleDemoLogin("vikram@saathi.demo", "SaathiDemo@123")
                     }
                   >
-                    Vikram Mehta · FAMILY (Pre-seeded Elders)
+                    Vikram Mehta · FAMILY Demo (Pre-seeded Elders)
                   </Button>
                   <Button
                     type="button"
@@ -185,11 +224,11 @@ export default function LoginPage() {
                       void handleDemoLogin("admin@saathi.demo", "SaathiAdmin@123")
                     }
                   >
-                    Platform Admin · ADMIN (All Families Oversight)
+                    Platform Admin · ADMIN Demo (All Families Oversight)
                   </Button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>
