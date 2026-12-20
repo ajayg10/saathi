@@ -14,6 +14,7 @@ router = APIRouter(prefix="/voice", tags=["Browser voice"])
 _family_or_admin = require_roles(UserRole.FAMILY, UserRole.ADMIN)
 
 LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-IN"}
+DETECTED = {"hi-IN": "hi", "en-IN": "en"}
 MEDIA_FORMATS = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/wav": "wav", "audio/mpeg": "mp3"}
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
 TRANSCRIBE_WAIT_SECONDS = 25
@@ -63,7 +64,8 @@ def transcribe(
     try:
         service.start_transcription_job(
             TranscriptionJobName=job,
-            LanguageCode=LANGUAGE_CODES[language],
+            IdentifyLanguage=True,
+            LanguageOptions=list(LANGUAGE_CODES.values()),
             MediaFormat=media_format,
             Media={"MediaFileUri": f"s3://{settings.voice_temp_bucket}/{key}"},
         )
@@ -72,7 +74,10 @@ def transcribe(
             result = service.get_transcription_job(TranscriptionJobName=job)["TranscriptionJob"]
             if result["TranscriptionJobStatus"] == "COMPLETED":
                 transcript = httpx.get(result["Transcript"]["TranscriptFileUri"], timeout=5).json()
-                return {"text": transcript["results"]["transcripts"][0]["transcript"]}
+                return {
+                    "text": transcript["results"]["transcripts"][0]["transcript"],
+                    "language": DETECTED.get(result.get("LanguageCode") or "", language),
+                }
             if result["TranscriptionJobStatus"] == "FAILED":
                 raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not transcribe; please type the reply.")
             time.sleep(1)

@@ -200,7 +200,10 @@ def analyze_conversation(
         '"user_requested_help":false,'
         '"conversation_summary":"...",'
         '"recommended_next_step":"..."}\n'
-        "Rules: Never guess SAFE if the elder sounds confused, unwell, or unclear—use UNCERTAIN or NEEDS_ASSISTANCE."
+        "Rules: Never guess SAFE if the elder sounds confused, unwell, or unclear—use UNCERTAIN or NEEDS_ASSISTANCE. "
+        "Cold, a broken heater or angithi, or asking for family counts as NEEDS_ASSISTANCE. "
+        "Write conversation_summary and recommended_next_step in short, simple English for the caregiver. "
+        "Never write Hindi in Roman letters; any Hindi you quote must be in Devanagari script."
     )
 
     try:

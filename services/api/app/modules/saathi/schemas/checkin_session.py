@@ -23,6 +23,7 @@ class CheckinSessionStatus(str, Enum):
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
+    EXPIRED = "EXPIRED"
 
 
 class ManualCheckinStartRequest(BaseModel):

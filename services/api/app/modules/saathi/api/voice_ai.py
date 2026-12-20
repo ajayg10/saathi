@@ -74,8 +74,8 @@ def simulate_profile_conversation(
             owner_id=profile["owner_id"],
             trigger_type=SessionTriggerType.MANUAL,
             idempotency_key=f"sim:{profile_id}:{uuid.uuid4()}",
-            target_phone_override="+919999999999",
             bypass_schedule_enabled_check=True,
+            simulated=True,
         )
         checkin_workflow_service.finalize_session_outcome(
             table,

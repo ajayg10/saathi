@@ -3,7 +3,7 @@
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import boto3
@@ -42,6 +42,23 @@ _ACTIVE_SESSION_STATUSES = {
     CheckinSessionStatus.AWAITING_CALLBACK.value,
     CheckinSessionStatus.RETRY_SCHEDULED.value,
 }
+STALE_SESSION_AFTER = timedelta(minutes=10)
+
+
+def expire_if_stale(table, item: Dict[str, Any], now: Optional[datetime] = None) -> bool:
+    if item.get("status") not in _ACTIVE_SESSION_STATUSES:
+        return False
+    updated = datetime.fromisoformat(str(item.get("updated_at") or item["created_at"]).replace("Z", "+00:00"))
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    if (now or _now_utc()) - updated < STALE_SESSION_AFTER:
+        return False
+    item["status"] = CheckinSessionStatus.EXPIRED.value
+    item["task_token"] = None
+    item["updated_at"] = _now_iso()
+    _append_local_event(item, "ExecutionTimedOut", "ExpireStaleSession", "No callback for 10 minutes; session expired")
+    _save_session_item(table, item)
+    return True
 
 
 def _now_utc() -> datetime:
@@ -186,6 +203,7 @@ def start_checkin_session(
     idempotency_key: str,
     target_phone_override: Optional[str] = None,
     bypass_schedule_enabled_check: bool = False,
+    simulated: bool = False,
 ) -> Tuple[CheckinSessionResponse, bool]:
     """Validate safety preconditions, claim idempotency lock, and start workflow.
 
@@ -246,12 +264,12 @@ def start_checkin_session(
             ),
             active_contacts[0] if active_contacts else None,
         )
-        if not primary:
+        if not primary and not simulated:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="No active emergency contact or target phone configured for this profile.",
             )
-        target_phone = primary["phone_number"]
+        target_phone = primary["phone_number"] if primary else None
 
     # 4. Idempotency lock (prevents duplicate EventBridge events or double clicks)
     session_id = str(uuid.uuid4())
@@ -274,6 +292,8 @@ def start_checkin_session(
         ScanIndexForward=False,
     )
     for recent in recent_raw:
+        if simulated or expire_if_stale(table, recent):
+            continue
         if recent.get("status") in _ACTIVE_SESSION_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -295,7 +315,7 @@ def start_checkin_session(
         "status": CheckinSessionStatus.PENDING.value,
         "outcome": None,
         "call_status": None,
-        "provider_name": settings.voice_provider,
+        "provider_name": "browser_simulation" if simulated else settings.voice_provider,
         "provider_call_id": None,
         "target_phone": target_phone,
         "language": language,
@@ -321,7 +341,9 @@ def start_checkin_session(
     _save_session_item(table, item)
 
     # 6. Start Step Functions in AWS if configured, otherwise initiate call locally
-    if settings.checkin_state_machine_arn:
+    if simulated:
+        pass
+    elif settings.checkin_state_machine_arn:
         sfn = boto3.client("stepfunctions", region_name=settings.aws_region)
         sfn_input = {
             "session_id": session_id,
@@ -573,20 +595,18 @@ def finalize_session_outcome(
         entity_id=session_id,
         detail={"profile_id": item["profile_id"], "outcome": outcome.value},
     )
-    should_escalate = outcome == CheckinOutcome.EMERGENCY or (
-        outcome == CheckinOutcome.NO_RESPONSE and cfg.escalate_on_no_response
-    )
-    if should_escalate:
-        trigger = (
-            IncidentTriggerType.DETERMINISTIC_CHECKIN_EMERGENCY
-            if outcome == CheckinOutcome.EMERGENCY
-            else IncidentTriggerType.NO_RESPONSE_ESCALATION
+    triggers = {
+        CheckinOutcome.EMERGENCY: (IncidentTriggerType.DETERMINISTIC_CHECKIN_EMERGENCY, "Emergency detected during check-in"),
+        CheckinOutcome.NEEDS_ASSISTANCE: (IncidentTriggerType.CHECKIN_NEEDS_ASSISTANCE, "Elder asked for help during check-in"),
+    }
+    if cfg.escalate_on_no_response:
+        triggers[CheckinOutcome.NO_RESPONSE] = (
+            IncidentTriggerType.NO_RESPONSE_ESCALATION,
+            "No response after configured check-in retry attempts",
         )
-        reason = transcript_summary or (
-            "Emergency detected during check-in"
-            if outcome == CheckinOutcome.EMERGENCY
-            else "No response after configured check-in retry attempts"
-        )
+    if outcome in triggers:
+        trigger, default_reason = triggers[outcome]
+        reason = transcript_summary or default_reason
         try:
             incident_service.create_and_start_incident(
                 table,
