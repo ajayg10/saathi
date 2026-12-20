@@ -19,7 +19,7 @@ export function SiteNav() {
           ← Back to home
         </Link>
         {isSaathi && (
-          <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+          <Link href="/aasra/report" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
             Aasra
           </Link>
         )}
@@ -33,7 +33,7 @@ export function SiteNav() {
             <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
               Saathi
             </Link>
-            <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+            <Link href="/aasra/report" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
               Aasra
             </Link>
           </>
