@@ -9,21 +9,35 @@ export function SiteNav() {
   const pathname = usePathname();
   if (pathname === "/") return null;
 
+  const isAasra = pathname.startsWith("/aasra");
+  const isSaathi = pathname.startsWith("/saathi");
+
   return (
     <nav aria-label="Solstice" className="border-b border-night-line bg-navy text-frost">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2.5 px-4 py-2">
         <Link href="/" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
           ← Back to home
         </Link>
-        <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-          Control Room (Admin Demo)
-        </Link>
-        <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-          Saathi (Family Demo)
-        </Link>
-        <Link href="/saathi/voice" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
-          Voice Agent
-        </Link>
+        {isSaathi && (
+          <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+            Aasra
+          </Link>
+        )}
+        {isAasra && (
+          <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+            Saathi
+          </Link>
+        )}
+        {!isSaathi && !isAasra && (
+          <>
+            <Link href="/saathi/dashboard" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+              Saathi
+            </Link>
+            <Link href="/aasra/control" className={cn(buttonVariants({ variant: "dark", size: "sm" }))}>
+              Aasra
+            </Link>
+          </>
+        )}
       </div>
     </nav>
   );
