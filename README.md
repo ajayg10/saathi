@@ -1,4 +1,4 @@
-# Solstice — Winter Safety, Saathi & Aasra
+# Solstice
 
 Solstice is a winter-safety platform for Indian cities combining three modules under one roof:
 
