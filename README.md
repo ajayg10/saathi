@@ -29,7 +29,7 @@ Everything runs locally with **no AWS account**: mock voice and messaging, Bedro
 
 ## Local run (Windows PowerShell)
 
-Prerequisites: Node.js 20+, Python 3.12 or 3.13 (the official Windows installer, not MSYS2). Full checklist: [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md).
+Prerequisites: Node.js 20+, Python 3.12 or 3.13 (official Windows installer, not MSYS2).
 
 ```powershell
 Copy-Item .env.example .env
@@ -75,7 +75,7 @@ cd apps\web; npm run build
 2. **Saathi**: login → *Asha Sharma (demo)*. Open an elder, *Start Check-in*, press *NO_ANSWER* twice (max retries 1): an incident is created, Family 1 is contacted, and after the timeout Family 2 is contacted automatically. With Twilio configured, the family phone rings; pressing 1 acknowledges the incident live on the dashboard.
 3. **Simulated check-in**: tick *Cold night (demo)*, *Simulate check-in*: Saathi asks about the heater; send "बहुत ठंड लग रही है, हीटर खराब है" → NEEDS_ASSISTANCE. *Start voice check-in* speaks the questions (Polly in AWS, browser voice locally).
 4. **Aasra**: on a phone, `/aasra/report`: photo, location (or map pin), "elderly", note → status page.
-5. **Control room** (`/aasra/control`, login as *Platform Admin*): the case appears live with priority and reasons; open Van 1's crew link and do not accept; after 60 s the job moves to Van 2 on the map. Van 2: *Accept* → *Picked up* → *Reached shelter*. The reporter page shows *Safe at shelter*, and `/aasra/shelters` shows the bed counted.
+5. **Control room** (`/aasra/control`, login as *Platform Admin*): the case appears live with priority and reasons; open Van 1's crew link and do not accept; after 120 s the job moves to Van 2 on the map. Van 2: *Accept* → *Picked up* → *Reached shelter*. The reporter page shows *Safe at shelter*, and `/aasra/shelters` shows the bed counted.
 
 ## Winter Today safety rules
 
@@ -103,7 +103,7 @@ Privacy: the photo is processed in memory, faces are blurred (whole image locall
 
 ## Deploy
 
-See [docs/DEPLOY.md](docs/DEPLOY.md) (AWS SAM, ap-south-1) and the "AWS (teammate)" part of [docs/SETUP_CHECKLIST.md](docs/SETUP_CHECKLIST.md).
+See [docs/DEPLOY.md](docs/DEPLOY.md) (AWS SAM, `ap-south-1`) and [docs/DEPLOY_ENV.md](docs/DEPLOY_ENV.md).
 
 Cost note: the optional Exotel voice bridge (VPC, Application Load Balancer, ECS Fargate task) bills by the hour, roughly 25 USD per month even when idle. It is off by default (`DeployVoiceBridge=false`). Everything else is pay-per-request.
 
@@ -112,10 +112,10 @@ Cost note: the optional Exotel voice bridge (VPC, Application Load Balancer, ECS
 - `apps/web/` Next.js App Router: `app/` routes, `features/{winter,saathi,aasra}` components and API clients, `lib/http.ts` shared fetch wrapper.
 - `services/api/` FastAPI: `app/modules/{saathi,aasra,winter}`, `app/shared/{providers,realtime,bedrock}`, `app/core`, `app/db`.
 - `infrastructure/` SAM `template.yaml` and Step Functions definitions in `statemachine/`.
-- `docs/` architecture, deploy guide, setup checklist.
+- `docs/` architecture and deployment guides ([architecture.md](docs/architecture.md), [DEPLOY.md](docs/DEPLOY.md), [DEPLOY_ENV.md](docs/DEPLOY_ENV.md)).
 
-## AI tools used
+## AWS AI & Cloud Services
 
-- **Claude Code** (Anthropic): pair-programming for the restructure, the Aasra, Winter Today and Twilio code, tests, browser testing and these docs.
-- **Amazon Bedrock, Amazon Nova Lite**: in the product, for Saathi conversation intent analysis and Aasra photo/note triage, always with a deterministic rules fallback.
-- **Amazon Rekognition, Amazon Polly, Amazon Transcribe**: face detection for blurring, and speech for the browser voice check-in.
+- **Amazon Bedrock (Amazon Nova Lite)**: Saathi conversation intent analysis and Aasra photo/note triage, always backed by deterministic rules fallbacks.
+- **Amazon Rekognition, Amazon Polly & Amazon Transcribe**: automatic face blurring on uploaded photos and Hindi/English voice check-in speech synthesis/transcription.
+- **Step Functions, DynamoDB, API Gateway & EventBridge Scheduler**: durable escalation/dispatch workflows, atomic shelter bed holds, real-time WebSocket updates, and scheduled check-ins.

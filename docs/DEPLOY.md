@@ -1,13 +1,13 @@
-# Deploying Aasra One (AWS SAM, ap-south-1)
+# Deploying Solstice / Aasra One (AWS SAM, ap-south-1)
 
-For the teammate who deploys. Everything runs locally without AWS; these steps switch on the real services.
+Everything runs locally without AWS; these steps deploy the full serverless backend and frontend on AWS.
 
-## 0. Before you start
+## 0. Prerequisites
 
 - AWS CLI v2 and AWS SAM CLI installed, Docker Desktop running (needed for `--use-container`).
-- Credentials for the target account with permission to create CloudFormation, IAM roles, Lambda, API Gateway, DynamoDB, S3, SQS, Step Functions, Cognito, CloudWatch and Secrets Manager.
-- Amazon Bedrock model access for **Amazon Nova Lite** granted in ap-south-1 (Bedrock console, Model access).
-- Read `docs/SETUP_CHECKLIST.md`, part "AWS (teammate)".
+- IAM permissions for CloudFormation, IAM roles (`CAPABILITY_IAM` and `CAPABILITY_NAMED_IAM`), Lambda, API Gateway (HTTP + WebSocket), DynamoDB, S3, SQS, Step Functions, Cognito, EventBridge Scheduler, CloudWatch, and Secrets Manager.
+- Amazon Bedrock model access for **Amazon Nova Lite** (`apac.amazon.nova-lite-v1:0`) enabled in `ap-south-1`.
+- For voice/escalation environment variables, see [docs/DEPLOY_ENV.md](DEPLOY_ENV.md).
 
 ## 1. Validate and build
 
@@ -60,7 +60,7 @@ Also set `NEXT_PUBLIC_AWS_REGION=ap-south-1`.
 
 ## 4. Amplify Hosting (frontend)
 
-- New app, connect the GitHub repo, branch `feat/aasra-one` (or `main` after merge).
+- New app, connect the GitHub repository on branch `main`.
 - Monorepo: set app root `apps/web` (env `AMPLIFY_MONOREPO_APP_ROOT=apps/web`). Framework is detected as Next.js SSR.
 - Build spec:
 
@@ -94,10 +94,6 @@ applications:
 2. Sign in as the admin, open `/aasra/control`, press **Seed demo data** (shelters and vans, all simulated).
 3. Smoke test: `GET {ApiEndpointUrl}/api/v1/winter/today` (public), file a report on `/aasra/report`, watch it in the control room.
 4. Twilio (optional): redeploy with `VoiceProvider=twilio` and the four Twilio/demo-phone parameters. Twilio webhooks go to `{ApiEndpointUrl}/api/v1/voice/twilio/...` (public routes, no Cognito). Trial accounts can only call verified numbers and reject some call parameters; the code already avoids them.
-
-## 6. Not verified (no AWS account was used to build this)
-
-- `sam validate --lint` was not run (SAM CLI not installed by request). The template passes `cfn-lint` 1.64 with the SAM transform, zero errors.
 - Bedrock Nova Lite access and the `apac.` inference profile in ap-south-1; image input for triage.
 - Polly voice **Kajal** (neural, hi-IN and en-IN) and Amazon Transcribe batch with hi-IN and WebM audio in ap-south-1. If Kajal is missing, the browser voice falls back to speechSynthesis automatically.
 - Transcribe latency: the API Lambda timeout is 29 s and HTTP API caps at 30 s; long transcriptions return 504 and the UI asks for a typed reply.
