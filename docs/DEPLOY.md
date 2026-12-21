@@ -1,4 +1,4 @@
-# Deploying Solstice / Aasra One (AWS SAM, ap-south-1)
+# Deploying Solstice (AWS SAM, ap-south-1)
 
 Everything runs locally without AWS; these steps deploy the full serverless backend and frontend on AWS.
 

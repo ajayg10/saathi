@@ -1,4 +1,4 @@
-# Aasra One architecture
+# Solstice architecture
 
 Modular monolith: one FastAPI app (one API Lambda) with `modules/saathi`, `modules/aasra`, `modules/winter` and `shared/` (providers, realtime, Bedrock client). Each long-running workflow is its own Step Functions state machine; locally the same Python functions run in process, and a dev-only deadline loop (every 5 s) performs the timeout branches.
 
